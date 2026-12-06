@@ -182,7 +182,7 @@
 </head>
 <body>
 <div class="panel">
-  <div class="bar"><span>retromac://dashboard</span><span class="sync" id="sync" title="sync tasks with recent work">⟳ sync</span><span class="clock" id="clock"></span></div>
+  <div class="bar"><span id="title">retromac://dashboard</span><span class="sync" id="sync" title="sync tasks with recent work">⟳ sync</span><span class="clock" id="clock"></span></div>
   <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
   <div class="scroll" id="root"><div class="empty">loading…</div></div>
   <!-- help tab: static text, cloned into the page. data-open="key" makes a name
@@ -656,6 +656,7 @@ python3 collect.py --once           raw data</pre>
 
   function render(data) {
     lastData = data;
+    if (data.title) document.getElementById("title").textContent = data.title;
     var root = document.getElementById("root");
     var keep = root.scrollTop;
     var frag = document.createDocumentFragment();

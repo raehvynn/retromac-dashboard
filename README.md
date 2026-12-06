@@ -71,6 +71,7 @@ environment variable with the same name wins). `config.example.env` lists every 
 | `DASH_TRANSCRIPTS` | `~/.claude/projects` | Claude Code session logs (read by sync) |
 | `DASH_ORAGE` | `~/.local/share/orage/orage.ics` | Orage calendar |
 | `DASH_REVIEWS` | `~/documents/weekly-reviews` | Where weekly reviews go |
+| `DASH_TITLE` | `retromac://dashboard` | Text in the top bar |
 | `DASH_PREFERRED` | biggest screen | Monitor name, e.g. `HDMI-1` |
 | `DASH_SYNC_HOURS` | `4` | Hours between automatic syncs (`0` = only on click) |
 

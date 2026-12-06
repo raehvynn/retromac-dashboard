@@ -553,6 +553,7 @@ def collect():
     cal = calendar_items(tasks)
     return {
         "generated": int(time.time()),
+        "title": config.get("DASH_TITLE", "retromac://dashboard")[:60],
         "tasks": tasks,
         "repos": git_status(),
         "status_files": status_files(),

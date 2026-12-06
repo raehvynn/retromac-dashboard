@@ -15,3 +15,4 @@ First public release of RetroMac Dashboard.
   (see `config.example.env`); panes with no data stay empty.
 - Click-to-open only opens folders and documents, never programs or `.desktop` launchers.
 - Starter data in `examples/money/` and `tasks.example.md`.
+- Top-bar title `retromac://dashboard`, changeable with `DASH_TITLE`.
