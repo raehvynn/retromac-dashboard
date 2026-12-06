@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""retromac todolist-dashboard: an always-on, terminal-style corner window.
+
+GTK3 window + WebKit2 page (dashboard.html). collect.py gathers the data
+every 60 s in a worker thread and the result is pushed into the page.
+
+Clicks on task boxes / delete go to taskedit.py. The "sync" button (and an
+automatic run every DASH_SYNC_HOURS, default 4, 0 = off) runs sync.py.
+Once a week is over, weekly.py writes its review (DASH_REVIEWS). Sync and the
+weekly review call Claude Code, so both stay off unless DASH_CLAUDE=1.
+
+Options:
+  --monitor NAME   force a monitor (default: DASH_PREFERRED, else the biggest screen)
+  --refresh N      seconds between refreshes (default 60)
+
+Signals:
+  USR1  refresh now      TERM/INT  quit
+"""
+import argparse
+import fcntl
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+# Software rendering keeps the HD 3000 (and its thermals) out of it, and
+# avoids the black-background bug WebKit compositing has on transparent windows.
+os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import billmemory  # noqa: E402
+import collect  # noqa: E402
+import config  # noqa: E402
+import sync  # noqa: E402
+import taskedit  # noqa: E402
+import weekly  # noqa: E402
+
+HOME = os.path.expanduser("~")
+PAGE = os.path.join(HERE, "dashboard.html")
+LOCK = os.path.join(HOME, ".cache", "retromac-todolist-dashboard.lock")
+
+PREFERRED = config.get("DASH_PREFERRED", "")  # monitor name, e.g. HDMI-1; empty = the biggest screen
+MARGIN = 24
+HDMI_SIZE = (460, 980)      # width, max height on the big screen
+LAPTOP_SIZE = (400, 470)    # fallback: bottom-right, below conky's top-right widget
+SYNC_HOURS = float(config.get("DASH_SYNC_HOURS", "4"))
+SYNC_CHECK_SECONDS = 600    # how often to check whether an automatic sync is due
+WEEKLY_CHECK_SECONDS = 1800  # how often to check for a finished week with no review yet
+WEEKLY_RETRY_SECONDS = 6 * 3600  # after a failed review, wait this long before trying again
+
+# Click-to-open only hands these to xdg-open (plus folders). Never .desktop files,
+# scripts or anything executable: on XFCE, opening a .desktop file runs it.
+OPEN_TYPES = {".md", ".txt", ".env", ".pdf", ".csv", ".ics", ".json", ".log", ".html", ".htm",
+              ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
+
+
+def safe_to_open(path):
+    """True for an existing folder, or a non-executable document, under the home folder."""
+    real = os.path.realpath(path)
+    if not real.startswith(HOME + os.sep) or not os.path.exists(real):
+        return False
+    if os.path.isdir(real):
+        return True
+    if not os.path.isfile(real) or os.access(real, os.X_OK):
+        return False
+    return os.path.splitext(real)[1].lower() in OPEN_TYPES
+
+
+# ------------------------------------------------------------- placement
+def find_monitor(display, name):
+    """Return the Gdk.Monitor whose xrandr output name is `name`, else None."""
+    for i in range(display.get_n_monitors()):
+        mon = display.get_monitor(i)
+        if (mon.get_model() or "") == name:
+            return mon
+    return None
+
+
+def biggest_monitor(display):
+    mons = [display.get_monitor(i) for i in range(display.get_n_monitors())]
+    mons = [m for m in mons if m is not None]
+    if not mons:
+        return None
+    return max(mons, key=lambda m: m.get_geometry().width * m.get_geometry().height)
+
+
+def pick_geometry(display, forced=None):
+    """Return (x, y, w, h, monitor_name) for the window."""
+    mon = find_monitor(display, forced) if forced else None
+    if mon is None and PREFERRED:
+        mon = find_monitor(display, PREFERRED)
+    if mon is None:
+        # the biggest screen (an external one when plugged in, else the laptop)
+        mon = biggest_monitor(display) or display.get_primary_monitor() or display.get_monitor(0)
+    area = mon.get_workarea()  # excludes panels
+    name = mon.get_model() or "?"
+    # layout follows the screen size, not its name: tall panel on a big
+    # screen, small bottom-right panel on the laptop (conky owns its top-right)
+    on_big = mon.get_geometry().height >= 1000
+    want_w, want_h = HDMI_SIZE if on_big else LAPTOP_SIZE
+    w = min(want_w, area.width - 2 * MARGIN)
+    h = min(want_h, area.height - 2 * MARGIN)
+    x = area.x + area.width - w - MARGIN
+    # big screen: hug the top; laptop: hug the bottom (conky owns the top-right)
+    y = area.y + MARGIN if on_big else area.y + area.height - h - MARGIN
+    return x, y, w, h, name
+
+
+# ----------------------------------------------------------------- window
+class Dashboard:
+    def __init__(self, forced_monitor, refresh_seconds):
+        self.refreshing = False
+        self.loaded = False
+        self.syncing = False
+        self.sync_info = {"state": "idle", "summary": "", "log": ""}
+        self.refresh_seconds = refresh_seconds
+
+        display = Gdk.Display.get_default()
+        self.x, self.y, self.w, self.h, mon_name = pick_geometry(display, forced_monitor)
+
+        win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        win.set_title("retromac-dashboard")
+        win.set_decorated(False)
+        win.set_resizable(False)
+        win.set_skip_taskbar_hint(True)
+        win.set_skip_pager_hint(True)
+        win.set_accept_focus(False)
+        win.set_focus_on_map(False)
+        win.set_keep_below(True)
+        win.stick()
+        win.set_default_size(self.w, self.h)
+        win.set_size_request(self.w, self.h)
+        win.set_app_paintable(True)
+        screen = win.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual is not None and screen.is_composited():
+            win.set_visual(visual)
+        win.connect("destroy", Gtk.main_quit)
+        self.win = win
+
+        settings = WebKit2.Settings()
+        settings.set_enable_javascript(True)
+        settings.set_enable_webgl(False)
+        settings.set_enable_media_stream(False)
+        settings.set_enable_developer_extras(False)
+        settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+
+        ucm = WebKit2.UserContentManager()
+        ucm.register_script_message_handler("open")
+        ucm.connect("script-message-received::open", self.on_open_message)
+        ucm.register_script_message_handler("task")
+        ucm.connect("script-message-received::task", self.on_task_message)
+        ucm.register_script_message_handler("sync")
+        ucm.connect("script-message-received::sync", lambda *a: self.start_sync(manual=True))
+
+        view = WebKit2.WebView.new_with_user_content_manager(ucm)
+        view.set_settings(settings)
+        view.set_background_color(Gdk.RGBA(0, 0, 0, 0))
+        view.connect("load-changed", self.on_load_changed)
+        view.connect("context-menu", lambda *a: True)  # no right-click menu
+        # keep navigation inside our own page
+        view.connect("decide-policy", self.on_decide_policy)
+        win.add(view)
+        self.view = view
+
+        print(f"dashboard: {mon_name} at +{self.x}+{self.y} size {self.w}x{self.h}", flush=True)
+        view.load_uri("file://" + PAGE)
+        win.move(self.x, self.y)
+        win.show_all()
+        # some window managers ignore the first move; repeat once mapped
+        GLib.timeout_add(400, self.reposition)
+
+        GLib.timeout_add_seconds(self.refresh_seconds, self.on_timer)
+        if SYNC_HOURS > 0:
+            GLib.timeout_add_seconds(SYNC_CHECK_SECONDS, self.on_sync_timer)
+        self.weekly_running = False
+        self.weekly_tried = 0.0
+        GLib.timeout_add_seconds(300, lambda: (self.on_weekly_timer(), False)[1])  # first check soon after login
+        GLib.timeout_add_seconds(WEEKLY_CHECK_SECONDS, self.on_weekly_timer)
+
+    # -- placement
+    def reposition(self):
+        self.win.move(self.x, self.y)
+        return False
+
+    # -- page <-> python
+    def on_load_changed(self, view, event):
+        if event == WebKit2.LoadEvent.FINISHED:
+            self.loaded = True
+            self.refresh()
+            self.push_sync()
+
+    def on_decide_policy(self, view, decision, dtype):
+        if dtype == WebKit2.PolicyDecisionType.NAVIGATION_ACTION:
+            uri = decision.get_navigation_action().get_request().get_uri() or ""
+            if not uri.startswith("file://" + HERE):
+                decision.ignore()
+                return True
+        return False
+
+    @staticmethod
+    def _msg_text(js_result):
+        """String sent by postMessage. WebKit2 4.x wraps it in a
+        JavascriptResult; WebKit 6 passes the JSC.Value directly."""
+        value = js_result.get_js_value() if hasattr(js_result, "get_js_value") else js_result
+        return value.to_string()
+
+    def on_open_message(self, ucm, js_result):
+        try:
+            path = self._msg_text(js_result)
+        except Exception:
+            return
+        if not safe_to_open(path):
+            self._js("toast(%s)" % json.dumps("won't open that kind of file"))
+            return
+        subprocess.Popen(["xdg-open", os.path.realpath(path)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def on_task_message(self, ucm, js_result):
+        """{"action": "toggle"|"delete", "line": n, "text": "..."} from a click."""
+        try:
+            msg = json.loads(self._msg_text(js_result))
+            line, text = int(msg["line"]), str(msg["text"])
+            if msg.get("action") == "toggle":
+                taskedit.toggle(line, text)
+            elif msg.get("action") == "delete":
+                taskedit.delete(line, text)
+        except Exception as e:  # stale line, missing file, bad message
+            self._js("toast(%s)" % json.dumps("not saved: " + str(e)[:80]))
+        self.refresh()
+
+    # -- sync
+    def last_sync(self):
+        return sync.load_state().get("last_sync", 0)
+
+    def on_sync_timer(self):
+        if sync.claude_ready() is None and time.time() - self.last_sync() >= SYNC_HOURS * 3600:
+            self.start_sync(manual=False)
+        return True
+
+    def start_sync(self, manual):
+        if self.syncing:
+            return
+        self.syncing = True
+        self.sync_info = {"state": "running", "summary": "syncing…", "log": ""}
+        self.push_sync()
+        threading.Thread(target=self._sync_worker, args=(manual,), daemon=True).start()
+
+    def _sync_worker(self, manual):
+        # no --force: with no new activity there is nothing for Claude to go on, so skip the call
+        cmd = [sys.executable, "-I", os.path.join(HERE, "sync.py")]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+            last = (r.stdout.strip().splitlines() or ["{}"])[-1]
+            res = json.loads(last)
+        except Exception as e:
+            res = {"ok": False, "summary": str(e)[:100], "log": ""}
+        info = {"state": "ok" if res.get("ok") else "error",
+                "summary": res.get("summary", ""), "log": res.get("log", "")}
+        GLib.idle_add(self._sync_done, info)
+
+    def _sync_done(self, info):
+        self.syncing = False
+        self.sync_info = info
+        self.push_sync()
+        self.refresh()
+        return False
+
+    def push_sync(self):
+        info = dict(self.sync_info, last=int(self.last_sync()))
+        self._js("syncState(%s)" % json.dumps(info))
+
+    # -- weekly review (weekly.py): write last week's file once the week is over
+    def on_weekly_timer(self):
+        due = (sync.claude_ready() is None
+               and not os.path.exists(weekly.review_path(weekly.last_finished_week())))
+        if due and not self.weekly_running and time.time() - self.weekly_tried >= WEEKLY_RETRY_SECONDS:
+            self.weekly_running = True
+            self.weekly_tried = time.time()
+            threading.Thread(target=self._weekly_worker, daemon=True).start()
+        return True
+
+    def _weekly_worker(self):
+        cmd = [sys.executable, "-I", os.path.join(HERE, "weekly.py")]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+            print("weekly:", (r.stdout.strip().splitlines() or [r.stderr.strip()[:200]])[-1], flush=True)
+        except Exception as e:
+            print("weekly failed:", e, flush=True)
+        GLib.idle_add(self._weekly_done)
+
+    def _weekly_done(self):
+        self.weekly_running = False
+        self.refresh()
+        return False
+
+    # -- refresh
+    def on_timer(self):
+        self.refresh()
+        return True  # keep the timer
+
+    def refresh(self):
+        if not self.loaded or self.refreshing:
+            return
+        self.refreshing = True
+        threading.Thread(target=self._collect_worker, daemon=True).start()
+
+    def _collect_worker(self):
+        try:
+            data = collect.collect()
+            payload = json.dumps(data)
+            try:
+                billmemory.update(data.get("bills", []))  # no-op unless DASH_BILL_MEMORY=1
+            except Exception as e:
+                print("billmemory:", e, flush=True)
+        except Exception as e:  # never let a bad file kill the dashboard
+            payload = json.dumps({"generated": 0, "tasks": [{"name": "collector error", "sections": {
+                "Now": [{"text": str(e)[:120], "done": False, "flag": True, "note": ""}]}}]})
+        GLib.idle_add(self._push, payload)
+
+    def _push(self, payload):
+        self._js("render(%s)" % payload)
+        self.refreshing = False
+        return False
+
+    def _js(self, script):
+        if not self.loaded:
+            return
+        try:
+            # WebKitGTK 2.40+: (script, length, world, source_uri, cancellable, callback, data)
+            self.view.evaluate_javascript(script, -1, None, None, None, None, None)
+        except (AttributeError, TypeError):
+            self.view.run_javascript(script, None, None, None)  # older WebKitGTK
+
+
+# ------------------------------------------------------------------- main
+def single_instance():
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    fh = open(LOCK, "w")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("dashboard already running", file=sys.stderr)
+        sys.exit(0)
+    return fh  # keep a reference so the lock lives as long as the process
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--monitor", help="force a monitor name, e.g. HDMI-1 or LVDS-1")
+    ap.add_argument("--refresh", type=int, default=60, help="seconds between refreshes")
+    args = ap.parse_args()
+
+    _lock = single_instance()  # noqa: F841
+    app = Dashboard(args.monitor, max(5, args.refresh))
+
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, lambda: (app.refresh(), True)[1])
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (Gtk.main_quit(), False)[1])
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (Gtk.main_quit(), False)[1])
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

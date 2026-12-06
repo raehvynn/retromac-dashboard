@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.log
+*.png
+tasks.md
+tasks-trash.md
+sync-log.md
+.tasks.*
+.claude/
+!docs/*.png

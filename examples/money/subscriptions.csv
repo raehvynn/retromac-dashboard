@@ -1,0 +1,6 @@
+name,amount,frequency,day,month,account,owner,category,autopay,cancel_url,notes,file
+Streaming service,15.49,monthly,12,,Card A,personal,streaming,yes,,example row,
+Phone plan,45.00,monthly,3,,Card A,personal,phone,yes,,,
+Electric,92.10,monthly,20,,Checking,home,utilities,no,,pay on the utility site,
+Domain renewal,14.99,yearly,3,6,Card B,business,domains,yes,,month column needed for yearly,
+Car insurance,310.00,quarterly,15,1,Checking,personal,insurance,no,,,

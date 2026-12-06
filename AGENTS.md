@@ -1,0 +1,64 @@
+# RetroMac Dashboard (todolist-dashboard)
+
+An always-on, terminal-style window in the corner of the biggest screen: active
+tasks, project/repo state, recent notes, upcoming bills. A reference point for
+the overall scope of everything in flight. Writes only `tasks.md` (clicks + sync),
+its side files (`tasks-trash.md`, `sync-log.md`) and the weekly reviews
+in `~/documents/weekly-reviews` (weekly.py).
+
+## Files
+
+| File                    | Job |
+|-------------------------|-----|
+| `tasks.md`              | The one hand-edited file. `## Project` / `### Now\|Next\|Waiting` / `- [ ]` items. Format is in its header comment. |
+| `collect.py`            | Data layer. Builds one JSON blob from tasks.md (`@MM-DD` due dates), git repos in `~/dev/projects`, status files, the memory index, and `~/projects/money` (subscriptions.csv = all bills incl. `once`, optional `file` column; hand-typed `accounts.csv`), the Orage calendar (`~/.local/share/orage/orage.ics`, `DASH_ORAGE`), and a `calendar` block (bills, reminders, due/done tasks, commits per day, 2 months back to 3 ahead). Never reads money/bills.ics: it's generated from the CSV, reading it double-counts. `--once` prints it. `DASH_MONEY=<dir>` points it at another money folder (for tests). |
+| `dashboard.html`        | The UI: list, calendar and help tabs (help is a static `<template>`) (view kept in localStorage). Pure render of the JSON (`render(data)`), no network, no animation. The panel must stay opaque: WebKit's software renderer doesn't clear old frames, so a see-through panel shows the previous tab through it. Built with `textContent` only. |
+| `dashboard.py`          | GTK3 + WebKit2 window. Placement, refresh timer (60 s, worker thread), click-to-open. |
+| `taskedit.py`           | Tick/untick and delete for one task line, sent from dashboard clicks. Checks line number + text before editing; deleted lines go to `tasks-trash.md`. |
+| `sync.py`               | Reconciles tasks.md with recent activity (git commits, changed memory notes, prompts typed into Claude Code) via headless `claude -p --model sonnet --tools ""`. Skips the call when nothing is new. Refuses answers that drop an open item, aborts if tasks.md changed mid-run, backs up to `~/.cache/retromac-dashboard/backups`, logs to `sync-log.md`. Run by the top-bar button and every `DASH_SYNC_HOURS` (default 4), only when `DASH_CLAUDE=1`. |
+| `weekly.py`             | Weekly review: last finished week (Mon-Sun) -> `~/documents/weekly-reviews/<year>/<monday>-week-<nn>.md` + `README.md` index. Same activity sources as sync.py plus ticked items, sync-log, trash, bills; `claude -p` writes the summary, the raw lists are appended. The dashboard runs it when last week's file is missing (30-min check, 6-h retry). `DASH_REVIEWS` overrides the folder. |
+| `billmemory.py`         | Optional (`DASH_BILL_MEMORY=1`): keeps `<memory>/upcoming-bills.md` + a MEMORY.md pointer so Claude can remind about bills. Name, amount, due date, autopay only: never account, notes, files or balances. Called after each refresh, rewrites only on change; turning it off removes the note. |
+| `config.py`             | Reads `~/.config/retromac-dashboard/config.env` (KEY=value); env vars win. Written by install-autostart.sh. Holds every data path (`DASH_PROJECTS`, `DASH_MONEY`, `DASH_MEMORY_DIR`, `DASH_TRANSCRIPTS`, `DASH_ORAGE`, `DASH_REVIEWS`); `config.example.env` documents them all. New paths go here, never hard-coded in a module. |
+| `launch.sh`             | Autostart entry point: waits for xfdesktop, sleeps 20 s, runs dashboard.py with system python. |
+| `install-autostart.sh`  | Writes/removes `~/.config/autostart/retromac-todolist-dashboard.desktop`. On first install asks the opt-in questions (Claude features, bill reminders) and stores the answers in config.env; `--claude on\|off` and `--bill-memory on\|off` change them later. |
+
+## Rules
+
+- Keep it light. This is a 2012 MacBook Pro with a known thermal problem: no
+  animation loops, no polling faster than the refresh timer, software rendering
+  (`WEBKIT_DISABLE_COMPOSITING_MODE`, hardware acceleration off).
+- `tasks.md` is the source of truth for tasks. Only `taskedit.py` (single-line,
+  verified edits) and `sync.py` (validated, backed up) write to it from code.
+  Don't rewrite the user's items when editing it, only add or tick what they ask.
+- A `## Back Burner` project is parked: folded at the bottom, not counted as open.
+- The UI must never use `innerHTML` with file-derived text. Keep the CSP `<meta>` in dashboard.html.
+- Click-to-open goes through `safe_to_open()` in dashboard.py: folders and the
+  `OPEN_TYPES` document extensions only, never executables or `.desktop` files
+  (XFCE's opener runs those). Don't widen it to "anything that exists".
+- Anything that calls Claude (sync.py, weekly.py) must check `sync.claude_ready()`
+  first: it is off unless `DASH_CLAUDE=1`.
+- Public repo: no names, clients, accounts or personal paths in code, docs or examples.
+- Run the system `/usr/bin/python3` (it has `gi`/WebKit2). `uv`/`nvm` pythons don't.
+- Use `~`/`$HOME` in code and docs. The one exception is the generated `.desktop`
+  file, which needs an absolute `Exec=` path (written by install-autostart.sh).
+
+## Environment notes (the reference machine)
+
+- XFCE on X11, sysvinit (no systemd: autostart is a `.desktop` file only).
+- HDMI-1 is 1920x1080 at +1280+0, LVDS-1 is 1280x800 at +0+0. Conky sits
+  top-right of LVDS-1 (about 200x220, 40 px gap), so the laptop fallback goes
+  bottom-right.
+- Layout follows screen size (height >= 1000 means the tall panel).
+
+## Debugging
+
+```
+python3 collect.py --once | python3 -m json.tool   # data layer alone
+pgrep -f '^/usr/bin/python3 -I .*/dashboard\.py$'                   # find it (anchored: don't match your own shell)
+kill -USR1 <pid>                                   # refresh now
+DASH_PREFERRED=NOPE DASH_DELAY=0 ./launch.sh       # simulate HDMI unplugged
+cat ~/.cache/retromac-todolist-dashboard.log       # last start's output
+```
+
+Careful with `pkill -f dashboard.py` from a shell whose own command line
+contains that text: it kills the shell. Anchor the pattern or use a PID.

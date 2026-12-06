@@ -1,0 +1,302 @@
+# How to use your dashboard / to-do list
+
+The dashboard is the little terminal-style window that sits in the corner of
+your biggest screen. It shows everything you have going on in one place so you
+don't have to remember it. You don't "run" it day to day. It starts itself when
+you log in, and the only thing you ever edit is one text file.
+
+---
+
+## The one thing to remember
+
+**Your to-do list is a plain text file: `tasks.md`.**
+
+Open it, change it, save it. The dashboard picks up the change within a minute.
+
+It lives in the dashboard folder (the folder you cloned), unless you point
+`DASH_TASKS` somewhere else. On the first start it is created from
+`tasks.example.md`. Click **tasks.md** on the help tab to open it.
+
+If you use Claude Code, you can also tell it "add a task: ..." or "what's on my
+list?" and point it at that same file.
+
+---
+
+## How to write tasks
+
+Tasks are grouped by **project**, then by **when**: Now, Next, or Waiting.
+
+```
+## Kitchen reno                  <- a project (becomes a block on the dashboard)
+
+### Now                          <- doing it now
+- [ ] Pick the countertop
+
+### Next                         <- coming up
+- [ ] Order the cabinets
+
+### Waiting                      <- stuck on somebody else
+- [ ] Contractor: quote
+```
+
+### Item tricks
+
+| You type                                  | What you get                           |
+|-------------------------------------------|----------------------------------------|
+| `- [ ] Call the bank`                     | A normal open task                     |
+| `- [ ] ! Call the bank`                   | **Flagged**: shows in amber            |
+| `- [ ] Pick the countertop \| still comparing` | Text after the `\|` shows small and dim (a note) |
+| `- [x] Call the bank`                     | Done: shows dimmed, then hides once a project has more than 2 done items |
+| `- [ ] Pay the electric @12-16`           | A **due date**: shows as a coloured `@12-16 16d` chip and on the calendar (`@2027-01-05` works too) |
+| `- [x] Call the bank \| 11-30`            | A done item with a date in its note shows as "done" on that day in the calendar |
+
+(In the file, type a plain `|`. The backslash above is only there so this
+table displays properly.)
+
+### Common jobs
+
+- **Add a task:** add a new `- [ ] ...` line under the right project and
+  Now/Next/Waiting heading.
+- **Finish a task:** change `[ ]` to `[x]`. (You can delete the line later.)
+- **Move something from Next to Now:** cut the line and paste it under `### Now`.
+- **New project:** add a new `## Project name` line, then a `### Now` (or
+  Next/Waiting) heading, then your items.
+- **Flag something urgent:** put `!` right after the checkbox.
+
+Tips:
+- Keep the dash and the brackets exactly like `- [ ]` (space inside the brackets).
+- The big comment block at the top of `tasks.md` is a reminder of this format.
+  Leave it in place.
+- If something doesn't show up, it's almost always a missing `## Project` or
+  `### Now/Next/Waiting` heading above it.
+
+---
+
+## What's on the dashboard
+
+| Section          | Where it comes from                                         |
+|------------------|-------------------------------------------------------------|
+| **Accounts**     | `accounts.csv` in your money folder: balances you type in, with a total (top of the window) |
+| **Tasks**        | `tasks.md` (what you edit)                                  |
+| **Projects**     | Every git repo in your projects folder (`DASH_PROJECTS`, default `~/dev/projects`): branch, uncommitted files, how long since the last commit |
+| **Recent notes** | Newest HANDOFF / BUILD_STATUS / PLAN files                  |
+| **Bills**        | Due in the next 30 days: `subscriptions.csv` in your money folder + Orage entries in a "bills" category. Click one to open its statement |
+| **Memory**       | The titles in Claude Code's memory index (if you use it)    |
+
+**Tasks** and **Accounts** are the two things you write by hand. The rest fill in on their own.
+
+**Clicking:** click a project or a note row and it opens in your file manager /
+default app. For safety it only opens folders and documents (text, markdown,
+PDF, CSV, images), never programs, scripts or `.desktop` launchers. There is no
+right-click menu.
+
+**Missing a pane?** Each one only shows when its data exists. The money folder
+is `DASH_MONEY` (default `~/projects/money`); copy `examples/money/` there to
+start. Every path is listed in `config.example.env`.
+
+---
+
+## Accounts (balances at the top)
+
+The top of the dashboard lists your accounts (bank, cards, payment apps) with a
+total. It reads `accounts.csv` in your money folder. Nothing connects to your
+banks: you type the numbers, so there are no logins stored anywhere.
+
+To update one, open the file, change `balance` and `as_of` (today's date), save:
+
+```
+name,owner,kind,balance,as_of,notes
+Checking,personal,bank,2314.55,2026-11-29,
+```
+
+- Balance is a plain number (`2314.55`); a negative is `-15.25`.
+- The age on the right turns amber after 7 days, so you can see what's stale.
+- **Click the "accounts" header** to hide the numbers (shows `••••`). Click again to show.
+  It remembers your choice.
+- Never put account numbers or logins in the file.
+
+---
+
+## Clicking things
+
+- **Tick a task off:** click its `[ ]` box. Click `[x]` again to untick.
+- **Delete a task:** hover the line, click the `×` on the right, then click
+  `del?` within 3 seconds. Deleted lines are saved in `tasks-trash.md`, so you
+  can paste one back.
+- **"+N more next":** click it to show the whole Next list (click "show less" to fold).
+- **Back Burner:** parked stuff lives in a `## Back Burner` project at the bottom
+  of `tasks.md`. It's folded on the dashboard; click its name to open it.
+
+## Sync (⟳ in the top bar)
+
+**Off until you turn it on** (`./install-autostart.sh --claude on`). It needs
+[Claude Code](https://claude.com/claude-code) installed and signed in, and it
+uses your Claude plan's tokens.
+
+Sync looks at what you've actually done since the last sync (git commits, notes
+Claude saved, and what you typed to Claude Code) and asks Claude to tick finished
+items and add new ones. It runs by itself every 4 hours, or click **⟳ sync**.
+
+- If nothing new happened, it doesn't call Claude at all (no tokens spent).
+- It can tick, add and move items, but never drop one of your open items.
+- Every change is listed in `sync-log.md`. Hover the ⟳ button to see the last result.
+- Old versions of `tasks.md`: `~/.cache/retromac-dashboard/backups/` (last 30).
+- From a terminal: `python3 sync.py --dry-run` shows what it would change.
+- Change the interval: `DASH_SYNC_HOURS=6` (0 turns auto sync off) in config.env.
+- What it sends to Claude: your current `tasks.md`, deleted lines, git commit
+  subjects, changed Claude memory notes and prompts you typed into Claude Code
+  since the last sync. Nothing else leaves your machine.
+
+---
+
+## Refreshing
+
+It updates itself every **60 seconds**. To force an update right now:
+
+```
+kill -USR1 $(pgrep -f '^/usr/bin/python3 -I .*/dashboard\.py$')
+```
+
+---
+
+## Bills (the Money section)
+
+The Bills section stays empty until you give it real data. Two sources (the
+money folder is `DASH_MONEY`, default `~/projects/money`; `examples/money/`
+has a starter file):
+
+1. **`subscriptions.csv`**: every bill, recurring or one-off. Rows that start
+   with `EXAMPLE` are ignored. Columns: `name, amount, frequency, day, month,
+   account, owner, category, autopay, cancel_url, notes, file`.
+   `frequency` is weekly / monthly / quarterly / yearly / once (for `once`,
+   `day` is a full date like `2026-12-16`). `file` is the statement PDF, relative
+   to the money folder (`bills/recurring/...`): clicking the bill opens it.
+2. **The Orage calendar** (Applications → Office → Orage Globaltime/Calendar): anything
+   you add there shows on the dashboard's calendar tab. Give it the category
+   `bills` and it counts as a bill. Put a file or folder path in the description
+   and clicking it opens that. (If the same bill is also in the CSV on the same
+   day, the dashboard shows it once.)
+
+A `bills.ics` file in the money folder is never read (so a calendar export
+made from the CSV doesn't count bills twice).
+
+---
+
+## Help tab
+
+Click **help** under the title bar for a one-screen version of this guide: how it
+works, the task format, the calendar colours and the commands. Green names in it
+open the file or folder.
+
+---
+
+## Bill reminders in Claude's memory (optional)
+
+When this is on, the dashboard keeps a note called `upcoming-bills` in Claude's
+memory (`DASH_MEMORY_DIR`, default `~/.claude/memory`) listing the bills due in the next 30 days, so Claude can
+remind you about pay-by-hand ones in any chat. It holds **only** each bill's name,
+amount, due date and autopay yes/no: never account numbers, notes, statement files
+or balances. It updates itself as bills change.
+
+The installer asks about it once. Change it any time:
+
+```
+./install-autostart.sh --bill-memory on     # or off (off also deletes the note)
+```
+
+The setting lives in `~/.config/retromac-dashboard/config.env`.
+
+---
+
+## Calendar tab
+
+Click **calendar** under the title bar (click **list** to go back; it remembers).
+
+- A month grid with a coloured dot per entry. ‹ › change month; click the month
+  name to jump back to today. Hover a day for its list; click a day to show it below.
+- Colours: **red** bill you pay by hand · **amber** autopay · **violet** task with
+  an `@date` · **blue** Orage reminder · **green** ticked off that day · **teal**
+  work (git commits, one dot per day).
+- Below the grid: **coming up** (next 30 days) and **recent work** (last 7 days).
+  Click a row to open its file, folder or repo.
+
+---
+
+## Weekly reviews
+
+Needs the Claude features on (`--claude on`), same as sync.
+
+Every week (Mon–Sun) gets a written review in `DASH_REVIEWS` (default `~/documents/weekly-reviews/`):
+`README.md` lists them all, newest first, one line each; the files are in
+year folders (`2026/2026-11-23-week-48.md`). Each review has highlights, a
+section per project (done / moved forward / started / parked), money, and
+what's coming up, then the raw ticked items and commits at the bottom.
+
+The dashboard writes last week's review on its own (checks every 30 minutes,
+so on Monday it appears without you doing anything). Click **reviews** at the
+top right to open the folder. By hand:
+
+```
+cd <dashboard folder>
+/usr/bin/python3 weekly.py                     # last week (skips if already written)
+/usr/bin/python3 weekly.py --week 2026-11-16   # any week, by a date inside it
+/usr/bin/python3 weekly.py --week 2026-11-23 --force   # rewrite one
+```
+
+---
+
+## Starting, stopping, and autostart
+
+After `./install-autostart.sh` it starts at every login (about 20 seconds after
+you log in, so it appears after the desktop and wallpaper).
+
+```
+cd <dashboard folder>
+
+./launch.sh                       # start it now (DASH_DELAY=0 ./launch.sh to skip the 20 s wait)
+./install-autostart.sh --status   # is autostart on?
+./install-autostart.sh            # turn autostart on
+./install-autostart.sh --remove   # turn autostart off
+```
+
+To close it for now, find its process and stop it:
+
+```
+kill $(pgrep -f '^/usr/bin/python3 -I .*/dashboard\.py$')
+```
+
+(Use that exact command. Running `pkill -f dashboard.py` from a terminal kills
+your own terminal because the command contains the text it's searching for.)
+
+It sits on the biggest screen (or `DASH_PREFERRED`, e.g. `HDMI-1`). On a big
+screen it is a tall panel top-right; on a small laptop screen it is a short
+panel bottom-right, out of the way of desktop widgets like conky.
+
+---
+
+## If something looks wrong
+
+| Problem                           | Try this |
+|-----------------------------------|----------|
+| Task doesn't appear               | Check the format above (heading above it? `- [ ]` exact?), then refresh with `kill -USR1 ...` |
+| Dashboard isn't there after login | `./install-autostart.sh --status`. Then read `~/.cache/retromac-todolist-dashboard.log` to see what happened on the last start. |
+| Want to see the raw data          | `python3 collect.py --once \| python3 -m json.tool` (from the dashboard folder) |
+| Computer running hot              | The dashboard is built to be light (about 0-1% CPU, no animation). If you suspect it, close it with the `kill` command above and see if temps drop. |
+
+---
+
+## Where everything lives
+
+```
+<dashboard folder>/
+  tasks.md            <- YOUR to-do list (the only file you edit; private, never committed)
+  tasks.example.md    <- sample list; tasks.md starts as a copy of it
+  config.example.env  <- every setting, explained (real one: ~/.config/retromac-dashboard/config.env)
+  examples/money/     <- starter subscriptions.csv and accounts.csv
+  HOW-TO-USE.md       <- this guide
+  README.md           <- short project overview
+  AGENTS.md           <- notes for Claude/agents working on the code
+  dashboard.py / dashboard.html / collect.py / launch.sh / install-autostart.sh
+  taskedit.py / sync.py / weekly.py
+                      <- the program itself (no need to touch)
+```

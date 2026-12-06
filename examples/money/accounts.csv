@@ -1,0 +1,5 @@
+name,owner,kind,balance,as_of,notes
+Checking,personal,bank,1250.00,2026-12-01,example
+Savings,personal,bank,4800.00,2026-12-01,
+Business checking,business,bank,2310.55,2026-12-01,
+Card A,personal,credit,-215.40,2026-12-01,

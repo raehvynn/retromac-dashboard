@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>retromac dashboard</title>
+<style>
+  :root {
+    /* opaque on purpose: WebKit's software renderer does not clear old frames, so any
+       see-through panel lets the previous screen (other tab, old numbers) bleed through */
+    --panel: rgb(9, 13, 15);
+    --fg: #c9d6cf;
+    --dim: #6b7a72;
+    --faint: #3f4a45;
+    --accent: #5ef2a0;
+    --amber: #f2c14e;
+    --red: #ff6b6b;
+    --line: rgba(94, 242, 160, 0.22);
+    --mono: "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; }
+  body {
+    font: 12.5px/1.45 var(--mono);
+    color: var(--fg);
+    padding: 0;
+    overflow: hidden;
+  }
+  .panel {
+    height: 100%;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .bar {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 9px 14px 8px;
+    border-bottom: 1px solid var(--line);
+    color: var(--accent);
+    text-shadow: 0 0 6px rgba(94, 242, 160, 0.35);
+    flex: none;
+  }
+  .bar .clock { color: var(--dim); text-shadow: none; }
+  .scroll {
+    flex: 1; overflow-y: auto; padding: 6px 14px 10px;
+    scrollbar-width: none;
+  }
+  .scroll::-webkit-scrollbar { display: none; }
+
+  h2 {
+    margin: 14px 0 5px; font-size: 11px; font-weight: normal;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--accent);
+    text-shadow: 0 0 6px rgba(94, 242, 160, 0.30);
+    display: flex; justify-content: space-between;
+  }
+  h2 .count { color: var(--dim); text-shadow: none; letter-spacing: 0; text-transform: none; }
+  h2 > span:first-child::before { content: "# "; color: var(--faint); }
+
+  .proj { margin: 6px 0 9px; }
+  .proj .name { color: #e8f3ec; }
+  .proj .name .meta { color: var(--dim); float: right; }
+  .item { padding-left: 4ch; text-indent: -4ch; margin-left: 2ch; padding-right: 3ch; position: relative; }
+  .item .box { color: var(--dim); white-space: pre; cursor: pointer; }
+  .item .box:hover { color: var(--accent); }
+  .item.flag { color: var(--amber); }
+  .item.flag .box { color: var(--amber); }
+  .item.done { color: var(--faint); }
+  .item.done .txt { text-decoration: line-through; }
+  .item.done .box { color: var(--faint); }
+  .item.next, .item.parked { color: var(--dim); }
+  .item .note { color: var(--dim); }
+  .item .note::before { content: " · "; }
+  .item .del {
+    position: absolute; right: 0; top: 0; text-indent: 0;
+    color: var(--faint); cursor: pointer; visibility: hidden;
+  }
+  .item:hover .del { visibility: visible; }
+  .item .del:hover, .item .del.arm { color: var(--red); visibility: visible; }
+  .more { margin-left: 2ch; color: var(--faint); cursor: pointer; }
+  .more:hover { color: var(--accent); }
+  .proj.parked .name { color: var(--dim); cursor: pointer; }
+  .proj.parked .name::before { content: "▸ "; color: var(--faint); }
+  .proj.parked.open .name::before { content: "▾ "; }
+  .sync { cursor: pointer; color: var(--dim); text-shadow: none; margin-left: auto; margin-right: 12px; }
+  .sync:hover { color: var(--accent); }
+  .sync.running { color: var(--amber); cursor: progress; }
+  .sync.error { color: var(--red); }
+  .toast { color: var(--red); }
+
+  .row { display: flex; gap: 8px; padding: 1px 0; cursor: default; }
+  .row.click { cursor: pointer; }
+  .row.click:hover .rname { color: var(--accent); }
+  .rname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rtag  { flex: none; color: var(--dim); }
+  .dirty { color: var(--amber); }
+  .clean { color: var(--faint); }
+  .ahead { color: var(--accent); }
+  .age   { flex: none; width: 5ch; text-align: right; color: var(--dim); }
+
+  .sub { color: var(--dim); margin: 0 0 2px 2ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub.wrap { white-space: normal; overflow: visible; text-indent: -2ch; padding-left: 2ch; }
+  .empty { color: var(--faint); }
+  .soon { color: var(--amber); }
+  .over { color: var(--red); }
+  .mem { color: var(--dim); }
+  .mem b { font-weight: normal; color: #98a8a0; }
+
+  .foot {
+    flex: none; padding: 6px 14px 8px; border-top: 1px solid var(--line);
+    color: var(--faint); display: flex; justify-content: space-between;
+  }
+  .stale { color: var(--red); }
+  h2.toggle { cursor: pointer; }
+  .amt { flex: none; min-width: 9ch; text-align: right; color: #e8f3ec; }
+  .amt.neg { color: var(--red); }
+  .amt.none { color: var(--faint); }
+  .total .rname { color: var(--dim); }
+
+  /* tabs */
+  .tabs { flex: none; display: flex; gap: 2ch; padding: 5px 14px 4px; border-bottom: 1px solid var(--line); color: var(--dim); }
+  .tab { cursor: pointer; }
+  .tab:hover { color: var(--fg); }
+  .tab.on { color: var(--accent); }
+  .tab.on::before { content: "▸ "; }
+  .tab.link { margin-left: auto; }
+  .tab.link::after { content: " ↗"; color: var(--faint); }
+
+  /* colour per kind of calendar entry (legend in the calendar tab) */
+  .k-bill     { --k: #ff6b6b; }
+  .k-autopay  { --k: #f2c14e; }
+  .k-task     { --k: #c792ea; }
+  .k-reminder { --k: #6cb6ff; }
+  .k-done     { --k: #5ef2a0; }
+  .k-work     { --k: #5f9ea0; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--k); margin-right: 2px; }
+  .due { color: #c792ea; }
+  .due.soon { color: var(--amber); }
+  .due.over { color: var(--red); }
+
+  /* calendar */
+  .calhead { display: flex; align-items: baseline; gap: 1.5ch; margin: 10px 0 6px; }
+  .calhead .mon { color: #e8f3ec; flex: 1; text-align: center; cursor: pointer; }
+  .calnav { color: var(--dim); cursor: pointer; padding: 0 1ch; }
+  .calnav:hover { color: var(--accent); }
+  .calnav.off { color: var(--faint); cursor: default; }
+  .calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .wd { color: var(--faint); text-align: center; font-size: 10.5px; padding-bottom: 2px; }
+  .cell {
+    min-height: 38px; padding: 2px 4px; border-radius: 4px; cursor: pointer;
+    background: rgba(255, 255, 255, 0.025); border: 1px solid transparent;
+    overflow: hidden;
+  }
+  .cell:hover { border-color: var(--line); }
+  .cell.blank { background: none; cursor: default; }
+  .cell.past .dnum { color: var(--faint); }
+  .cell.today { border-color: var(--accent); }
+  .cell.today .dnum { color: var(--accent); }
+  .cell.sel { background: rgba(94, 242, 160, 0.10); }
+  .dnum { font-size: 11px; color: var(--dim); display: block; line-height: 1.3; }
+  .dots { line-height: 7px; }
+  .dots .plus { color: var(--faint); font-size: 9px; }
+  .legend { margin: 6px 0 2px; color: var(--dim); font-size: 11px; display: flex; flex-wrap: wrap; gap: 0 1.6ch; }
+  .dayh { color: #98a8a0; margin: 7px 0 1px; }
+  .dayh.today { color: var(--accent); }
+  .ag { margin-left: 1ch; }
+  .ag .rname .dot { margin-right: 1ch; }
+  .ag .tm { flex: none; color: var(--dim); }
+
+  /* help tab */
+  .hp { margin: 0 0 5px; color: var(--fg); }
+  .hp b { font-weight: normal; color: #e8f3ec; }
+  .hp a { color: var(--accent); cursor: pointer; text-decoration: underline dotted; }
+  .hp a:hover { text-shadow: 0 0 6px rgba(94, 242, 160, 0.4); }
+  .hp .dot { margin: 0 4px 0 0; }
+  .hc { margin: 2px 0 6px; color: #98a8a0; font: inherit; font-size: 11.5px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <div class="bar"><span>retromac://dashboard</span><span class="sync" id="sync" title="sync tasks with recent work">⟳ sync</span><span class="clock" id="clock"></span></div>
+  <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
+  <div class="scroll" id="root"><div class="empty">loading…</div></div>
+  <!-- help tab: static text, cloned into the page. data-open="key" makes a name
+       clickable (key from data.paths, or "here/<file>" for a file in this folder). -->
+  <template id="help">
+    <h2><span>how it works</span></h2>
+    <div class="hp">Your list is <a data-open="tasks">tasks.md</a>. Edit it in any editor; this window re-reads it every minute.</div>
+    <div class="hp"><b>[ ]</b> tick or untick · <b>×</b> twice to delete (kept in tasks-trash.md) · click a row to open its file, folder or repo.</div>
+    <div class="hp"><b>⟳ sync</b> asks Claude to tick finished work and add new items from your commits, notes and prompts. Runs every 4 h on its own. Off until you turn it on (<b>--claude on</b>).</div>
+    <div class="hp"><b>bills</b> come from <a data-open="money">subscriptions.csv</a> and the Orage calendar (category <b>bills</b>). Click one to open its statement.</div>
+    <div class="hp"><b>reviews</b>: every Monday, last week gets written up in <a data-open="reviews">weekly-reviews</a> (needs <b>--claude on</b>).</div>
+
+    <h2><span>writing tasks</span></h2>
+    <pre class="hc">## Project
+### Now          (or Next, Waiting)
+- [ ] open item
+- [ ] ! flagged      (amber)
+- [ ] item | note    (dim)
+- [ ] pay it @12-16  (due date, on the calendar)
+- [x] done | 11-30   (green dot that day)
+## Back Burner      (folded, not counted)</pre>
+
+    <h2><span>calendar colours</span></h2>
+    <div class="hp"><i class="dot k-bill"></i>pay by hand · <i class="dot k-autopay"></i>autopay · <i class="dot k-task"></i>task due · <i class="dot k-reminder"></i>Orage reminder · <i class="dot k-done"></i>ticked off · <i class="dot k-work"></i>commits</div>
+
+    <h2><span>commands</span><span class="count">in this folder</span></h2>
+    <pre class="hc">./launch.sh                 start it
+                            (DASH_DELAY=0: no 20 s wait)
+pgrep -f '^/usr/bin/python3 -I .*/dashboard\.py$'
+kill -USR1 &lt;pid&gt;            refresh now
+kill &lt;pid&gt;                  stop it
+
+./install-autostart.sh      start at login
+  --remove | --status
+  --claude on|off           sync + weekly reviews
+  --bill-memory on|off      bill reminders for Claude
+
+/usr/bin/python3 sync.py            sync now
+  --dry-run                         show, don't write
+/usr/bin/python3 weekly.py          last week's review
+  --week 2026-11-23 [--force]       any week
+python3 collect.py --once           raw data</pre>
+
+    <h2><span>files</span></h2>
+    <div class="hp"><a data-open="here/HOW-TO-USE.md">HOW-TO-USE.md</a> full guide · <a data-open="here">this folder</a> · <a data-open="money">money folder</a> · <a data-open="config">settings</a></div>
+  </template>
+  <div class="foot"><span id="updated">waiting for data</span><span id="syncfoot"></span></div>
+</div>
+
+<script>
+  // The window (dashboard.py) calls render(data) with the JSON from collect.py.
+  // Everything is built with textContent, so file contents can never inject markup.
+  var MAX_NEXT = 2, MAX_DONE = 2;
+  var lastGenerated = 0;
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function ago(ts) {
+    if (!ts) return "–";
+    var s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+    if (s < 3600)  return Math.max(1, Math.floor(s / 60)) + "m";
+    if (s < 86400) return Math.floor(s / 3600) + "h";
+    if (s < 86400 * 60) return Math.floor(s / 86400) + "d";
+    return Math.floor(s / (86400 * 30)) + "mo";
+  }
+
+  function section(title, count) {
+    var h = el("h2");
+    h.appendChild(el("span", null, title));
+    if (count !== undefined) h.appendChild(el("span", "count", count));
+    return h;
+  }
+
+  function openPath(path) {
+    try { window.webkit.messageHandlers.open.postMessage(path); } catch (e) {}
+  }
+
+  function post(name, msg) {
+    try { window.webkit.messageHandlers[name].postMessage(msg); return true; } catch (e) { return false; }
+  }
+
+  function taskMsg(action, it) {
+    return post("task", JSON.stringify({ action: action, line: it.line, text: it.text }));
+  }
+
+  // [ ] / [!] / [x] box ticks or unticks; the x on the right deletes (click twice, 3 s window).
+  function addItem(parent, it, extra) {
+    var d = el("div", "item" + (it.done ? " done" : "") + (it.flag && !it.done ? " flag" : "") + (extra ? " " + extra : ""));
+    var box = el("span", "box", it.done ? "[x] " : (it.flag ? "[!] " : "[ ] "));
+    box.title = it.done ? "untick" : "tick off";
+    box.addEventListener("click", function () {
+      if (!taskMsg("toggle", it)) return;
+      it.done = !it.done;                 // show it right away; the refresh confirms
+      d.classList.toggle("done", it.done);
+      box.textContent = it.done ? "[x] " : (it.flag ? "[!] " : "[ ] ");
+    });
+    d.appendChild(box);
+    // "@12-16" in the text is shown as a coloured due chip instead
+    d.appendChild(el("span", "txt", it.due ? it.text.replace(/(^|\s)@(\d{4}-)?\d{1,2}-\d{1,2}\b/, "") : it.text));
+    if (it.due && !it.done) {
+      var days = daysUntil(it.due);
+      d.appendChild(el("span", "due" + (days < 0 ? " over" : days <= 7 ? " soon" : ""),
+        " @" + it.due.slice(5) + (days < 0 ? " late" : days === 0 ? " today" : " " + days + "d")));
+    }
+    if (it.note) d.appendChild(el("span", "note", it.note));
+    var del = el("span", "del", "×");
+    del.title = "delete (click twice)";
+    var timer = null;
+    del.addEventListener("click", function () {
+      if (!del.classList.contains("arm")) {
+        del.classList.add("arm"); del.textContent = "del?";
+        timer = setTimeout(function () { del.classList.remove("arm"); del.textContent = "×"; }, 3000);
+        return;
+      }
+      clearTimeout(timer);
+      if (taskMsg("delete", it)) d.style.display = "none";
+    });
+    d.appendChild(del);
+    parent.appendChild(d);
+  }
+
+  var expanded = {};   // project name -> true when "+N more" / Back Burner is opened
+
+  function renderTasks(root, projects) {
+    var open = 0;
+    projects.forEach(function (p) {
+      if (p.parked) return;
+      Object.keys(p.sections).forEach(function (k) {
+        p.sections[k].forEach(function (i) { if (!i.done && k !== "Waiting") open++; });
+      });
+    });
+    root.appendChild(section("tasks", open + " open"));
+
+    // Back Burner last, folded
+    projects.filter(function (p) { return !p.parked; }).concat(projects.filter(function (p) { return p.parked; })).forEach(function (p) {
+      if (p.parked) { renderParked(root, p); return; }
+      var now = (p.sections.Now || []), next = (p.sections.Next || []), wait = (p.sections.Waiting || []);
+      var nowOpen = now.filter(function (i) { return !i.done; });
+      var nextOpen = next.filter(function (i) { return !i.done; });
+      var waitOpen = wait.filter(function (i) { return !i.done && !/^nothing waiting/i.test(i.text); });
+      var done = now.concat(next, wait).filter(function (i) { return i.done; });
+
+      var box = el("div", "proj");
+      var name = el("div", "name", p.name);
+      var bits = [];
+      if (nowOpen.length) bits.push(nowOpen.length + " now");
+      if (nextOpen.length) bits.push(nextOpen.length + " next");
+      if (waitOpen.length) bits.push(waitOpen.length + " wait");
+      name.appendChild(el("span", "meta", bits.join(" · ") || "clear"));
+      box.appendChild(name);
+
+      nowOpen.forEach(function (i) { addItem(box, i); });
+      var showAll = !!expanded[p.name];
+      nextOpen.slice(0, showAll ? nextOpen.length : MAX_NEXT).forEach(function (i) { addItem(box, i, "next"); });
+      if (nextOpen.length > MAX_NEXT) {
+        var more = el("div", "more", showAll ? "show less" : "+" + (nextOpen.length - MAX_NEXT) + " more next");
+        more.addEventListener("click", function () { expanded[p.name] = !showAll; if (lastData) render(lastData); });
+        box.appendChild(more);
+      }
+      if (waitOpen.length) {
+        var w = waitOpen.map(function (i) { return i.text; }).join(" · ");
+        box.appendChild(el("div", "sub wrap", "waiting: " + w));
+      }
+      if (done.length && done.length <= MAX_DONE) done.forEach(function (i) { addItem(box, i); });
+      root.appendChild(box);
+    });
+  }
+
+  function renderParked(root, p) {
+    var items = [];
+    Object.keys(p.sections).forEach(function (k) { items = items.concat(p.sections[k]); });
+    var open = items.filter(function (i) { return !i.done; });
+    var isOpen = !!expanded[p.name];
+    var box = el("div", "proj parked" + (isOpen ? " open" : ""));
+    var name = el("div", "name", p.name);
+    name.appendChild(el("span", "meta", open.length + " parked"));
+    name.addEventListener("click", function () { expanded[p.name] = !isOpen; if (lastData) render(lastData); });
+    box.appendChild(name);
+    if (isOpen) items.forEach(function (i) { addItem(box, i, "parked"); });
+    root.appendChild(box);
+  }
+
+  function renderRepos(root, repos) {
+    var dirty = repos.filter(function (r) { return r.dirty > 0; }).length;
+    root.appendChild(section("projects", repos.length + " repos · " + dirty + " dirty"));
+    // dirty first, then most recently touched
+    repos.slice().sort(function (a, b) {
+      if ((b.dirty > 0) !== (a.dirty > 0)) return (b.dirty > 0) - (a.dirty > 0);
+      return (b.last_ts || 0) - (a.last_ts || 0);
+    }).forEach(function (r) {
+      var row = el("div", "row click");
+      row.title = r.last_subject || "(no commits)";
+      row.addEventListener("click", function () { openPath(r.path); });
+      row.appendChild(el("span", "rname", r.name));
+      row.appendChild(el("span", "rtag", r.branch));
+      var state = r.dirty ? el("span", "rtag dirty", "●" + r.dirty) : el("span", "rtag clean", "✓");
+      row.appendChild(state);
+      if (r.ahead) row.appendChild(el("span", "rtag ahead", "↑" + r.ahead));
+      row.appendChild(el("span", "age", r.last_ts ? ago(r.last_ts) : "new"));
+      root.appendChild(row);
+    });
+  }
+
+  function renderStatus(root, files) {
+    if (!files.length) return;
+    root.appendChild(section("recent notes"));
+    files.slice(0, 5).forEach(function (f) {
+      var row = el("div", "row click");
+      row.addEventListener("click", function () { openPath(f.path); });
+      row.appendChild(el("span", "rname", f.project + " / " + f.file));
+      row.appendChild(el("span", "age", ago(f.mtime)));
+      root.appendChild(row);
+      if (f.heading) root.appendChild(el("div", "sub", f.heading));
+    });
+  }
+
+  // Account balances are typed into accounts.csv (money folder) by hand.
+  // Click the "accounts" header to mask the numbers (remembered between restarts).
+  var hideBal = false;
+  try { hideBal = localStorage.getItem("hideBal") === "1"; } catch (e) {}
+
+  function usd(v) {
+    var neg = v < 0, a = Math.abs(v);
+    var t = a.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (neg ? "-$" : "$") + t;
+  }
+
+  function amtNode(v, extra) {
+    if (v === null || v === undefined) return el("span", "amt none", "–");
+    if (hideBal) return el("span", "amt" + (extra || ""), "••••");
+    return el("span", "amt" + (v < 0 ? " neg" : "") + (extra || ""), usd(v));
+  }
+
+  function renderAccounts(root, money) {
+    var accts = (money && money.accounts) || [];
+    if (!accts.length) return;
+    var h = section("accounts", money.total === null || money.total === undefined ? "set balances" : (hideBal ? "hidden" : usd(money.total)));
+    h.className = "toggle";
+    h.title = "click to " + (hideBal ? "show" : "hide") + " balances";
+    h.addEventListener("click", function () {
+      hideBal = !hideBal;
+      try { localStorage.setItem("hideBal", hideBal ? "1" : "0"); } catch (e) {}
+      if (lastData) render(lastData);
+      // Software rendering leaves stale pixels (the old numbers) after a narrower redraw,
+      // so hide and re-show the page to force a full repaint right away.
+      var r = document.getElementById("root");
+      r.style.visibility = "hidden";
+      setTimeout(function () { r.style.visibility = ""; }, 30);
+    });
+    root.appendChild(h);
+    accts.forEach(function (a) {
+      var row = el("div", "row");
+      row.title = a.kind ? a.kind : "";
+      row.appendChild(el("span", "rname", a.name));
+      if (a.owner) row.appendChild(el("span", "rtag", a.owner));
+      row.appendChild(amtNode(a.balance));
+      var age = a.age_days === null || a.age_days === undefined ? "?" : (a.age_days === 0 ? "today" : a.age_days + "d");
+      row.appendChild(el("span", a.stale ? "age soon" : "age", age));
+      root.appendChild(row);
+    });
+    var owners = Object.keys(money.by_owner || {});
+    if (owners.length > 1 && !hideBal) {
+      var sum = el("div", "sub", owners.map(function (o) { return o + " " + usd(money.by_owner[o]); }).join(" · "));
+      root.appendChild(sum);
+    }
+  }
+
+  function renderBills(root, bills) {
+    root.appendChild(section("bills", "next 30 days"));
+    if (!bills.length) { root.appendChild(el("div", "empty", "nothing due")); return; }
+    bills.forEach(function (b) {
+      var row = el("div", "row" + (b.path ? " click" : ""));
+      row.title = b.due + (b.note ? "\n" + b.note : "") + (b.path ? "\nclick: open " + b.path : "");
+      if (b.path) row.addEventListener("click", function () { openPath(b.path); });
+      var name = el("span", "rname");
+      name.appendChild(el("i", "dot " + (b.autopay ? "k-autopay" : "k-bill")));
+      name.appendChild(document.createTextNode(" " + b.name + (b.autopay ? " (auto)" : "")));
+      row.appendChild(name);
+      if (b.amount) row.appendChild(el("span", "rtag", "$" + b.amount));
+      var cls = b.days <= 3 ? "age over" : (b.days <= 7 ? "age soon" : "age");
+      row.appendChild(el("span", cls, b.days === 0 ? "today" : b.days + "d"));
+      root.appendChild(row);
+    });
+  }
+
+  // ------------------------------------------------------------ calendar tab
+  var KINDS = [["bill", "pay"], ["autopay", "autopay"], ["task", "task due"],
+               ["reminder", "reminder"], ["done", "done"], ["work", "work"]];
+  var MONTHS_LONG = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var calMonth = null, calSel = null;
+
+  function isoOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function dateOf(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function todayIso() { return isoOf(new Date()); }
+  function daysUntil(s) { return Math.round((dateOf(s) - dateOf(todayIso())) / 86400000); }
+  function addDays(s, n) { var d = dateOf(s); d.setDate(d.getDate() + n); return isoOf(d); }
+  function dayLabel(s) {
+    var d = dateOf(s), n = daysUntil(s);
+    var rel = n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? "in " + n + "d" : -n + "d ago";
+    return DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + " · " + rel;
+  }
+  function shiftMonth(ym, n) {
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n;
+    return isoOf(new Date(y, m, 1)).slice(0, 7);
+  }
+
+  function agendaRow(parent, it) {
+    var row = el("div", "row ag" + (it.path ? " click" : ""));
+    var t = it.title + (it.note ? "\n" + it.note : "") + (it.path ? "\nclick: open " + it.path : "");
+    row.title = t;
+    if (it.path) row.addEventListener("click", function () { openPath(it.path); });
+    var name = el("span", "rname" + (it.done ? " clean" : ""));
+    name.appendChild(el("i", "dot k-" + it.kind));
+    name.appendChild(document.createTextNode(it.kind === "task" ? it.title.replace(/(^|\s)@(\d{4}-)?\d{1,2}-\d{1,2}\b/, "") : it.title));
+    row.appendChild(name);
+    if (it.time) row.appendChild(el("span", "tm", it.time));
+    if (it.amount) row.appendChild(el("span", "rtag", "$" + it.amount));
+    parent.appendChild(row);
+  }
+
+  function agenda(root, items, newestFirst) {
+    var days = {}, order = [];
+    items.forEach(function (i) { if (!days[i.date]) { days[i.date] = []; order.push(i.date); } days[i.date].push(i); });
+    if (newestFirst) order.reverse();
+    order.forEach(function (d) {
+      root.appendChild(el("div", "dayh" + (d === todayIso() ? " today" : ""), dayLabel(d)));
+      days[d].forEach(function (i) { agendaRow(root, i); });
+    });
+  }
+
+  function renderCalendar(root, cal) {
+    var items = (cal && cal.items) || [];
+    var today = todayIso();
+    var byDay = {};
+    items.forEach(function (i) { (byDay[i.date] = byDay[i.date] || []).push(i); });
+    if (!calMonth) calMonth = today.slice(0, 7);
+    var minM = (cal.start || today).slice(0, 7), maxM = (cal.end || today).slice(0, 7);
+    var y = +calMonth.slice(0, 4), m = +calMonth.slice(5, 7) - 1;
+
+    var head = el("div", "calhead");
+    var prev = el("span", "calnav" + (calMonth <= minM ? " off" : ""), "‹");
+    var next = el("span", "calnav" + (calMonth >= maxM ? " off" : ""), "›");
+    var mon = el("span", "mon", MONTHS_LONG[m] + " " + y);
+    mon.title = "back to this month";
+    prev.addEventListener("click", function () { if (calMonth > minM) { calMonth = shiftMonth(calMonth, -1); redraw(); } });
+    next.addEventListener("click", function () { if (calMonth < maxM) { calMonth = shiftMonth(calMonth, 1); redraw(); } });
+    mon.addEventListener("click", function () { calMonth = today.slice(0, 7); calSel = null; redraw(); });
+    head.appendChild(prev); head.appendChild(mon); head.appendChild(next);
+    root.appendChild(head);
+
+    var g = el("div", "calgrid");
+    ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach(function (w) { g.appendChild(el("div", "wd", w)); });
+    var lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    var n = new Date(y, m + 1, 0).getDate();
+    for (var b = 0; b < lead; b++) g.appendChild(el("div", "cell blank"));
+    for (var d = 1; d <= n; d++) {
+      (function (ds) {
+        var its = byDay[ds] || [];
+        var cell = el("div", "cell" + (ds === today ? " today" : "") + (ds === calSel ? " sel" : "") + (ds < today ? " past" : ""));
+        cell.appendChild(el("span", "dnum", String(+ds.slice(8))));
+        // one dot per entry, but all of a day's commits share one "work" dot
+        var dots = el("div", "dots"), shown = 0, work = false;
+        its.forEach(function (i) {
+          if (i.kind === "work") { if (work) return; work = true; }
+          if (shown < 6) dots.appendChild(el("i", "dot k-" + i.kind));
+          shown++;
+        });
+        if (shown > 6) dots.appendChild(el("span", "plus", "+"));
+        cell.appendChild(dots);
+        if (its.length) cell.title = its.map(function (i) { return i.title + (i.amount ? " $" + i.amount : ""); }).join("\n");
+        cell.addEventListener("click", function () { calSel = calSel === ds ? null : ds; redraw(); });
+        g.appendChild(cell);
+      })(isoOf(new Date(y, m, d)));
+    }
+    root.appendChild(g);
+
+    var lg = el("div", "legend");
+    KINDS.forEach(function (k) {
+      var s = el("span");
+      s.appendChild(el("i", "dot k-" + k[0]));
+      s.appendChild(document.createTextNode(k[1]));
+      lg.appendChild(s);
+    });
+    root.appendChild(lg);
+
+    if (calSel) {
+      root.appendChild(section("selected day"));
+      var sel = byDay[calSel] || [];
+      if (sel.length) agenda(root, sel); else root.appendChild(el("div", "empty", dayLabel(calSel) + ": nothing"));
+    }
+
+    // timeline: what's coming (bills, due tasks, reminders), then what got done
+    var horizon = addDays(today, 30), back = addDays(today, -7);
+    var coming = items.filter(function (i) {
+      return i.date >= today && i.date <= horizon && !i.done && /^(bill|autopay|task|reminder)$/.test(i.kind);
+    });
+    var late = items.filter(function (i) { return i.kind === "task" && i.date < today; });
+    root.appendChild(section("coming up", "next 30 days"));
+    if (late.length) agenda(root, late);
+    if (coming.length) agenda(root, coming); else root.appendChild(el("div", "empty", "nothing scheduled"));
+
+    var recent = items.filter(function (i) { return i.date >= back && i.date <= today && /^(done|work)$/.test(i.kind); });
+    root.appendChild(section("recent work", "last 7 days"));
+    if (recent.length) agenda(root, recent, true); else root.appendChild(el("div", "empty", "nothing logged"));
+  }
+
+  // Software rendering leaves stale pixels after a big redraw (the other tab's text
+  // shows through), so hide and re-show the page to force a full repaint.
+  function redraw() {
+    if (lastData) render(lastData);
+    var r = document.getElementById("root");
+    r.style.visibility = "hidden";
+    setTimeout(function () { r.style.visibility = ""; }, 30);
+  }
+
+  // --------------------------------------------------------------- help tab
+  function renderHelp(root, paths) {
+    root.appendChild(document.getElementById("help").content.cloneNode(true));
+    Array.prototype.forEach.call(root.querySelectorAll("a[data-open]"), function (a) {
+      var key = a.getAttribute("data-open"), path;
+      if (key.indexOf("here/") === 0) path = paths.here && paths.here + "/" + key.slice(5);
+      else path = paths[key];
+      if (!path) return;
+      a.title = path;
+      a.addEventListener("click", function () { openPath(path); });
+    });
+  }
+
+  // ------------------------------------------------------------------- tabs
+  var view = "list";
+  try { view = localStorage.getItem("view") || "list"; } catch (e) {}
+  function setTabs() {
+    Array.prototype.forEach.call(document.querySelectorAll(".tab[data-view]"), function (t) {
+      t.classList.toggle("on", t.getAttribute("data-view") === view);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".tab[data-view]"), function (t) {
+    t.addEventListener("click", function () {
+      view = t.getAttribute("data-view");
+      try { localStorage.setItem("view", view); } catch (e) {}
+      setTabs();
+      document.getElementById("root").scrollTop = 0;
+      redraw();
+    });
+  });
+  setTabs();
+  document.getElementById("revtab").addEventListener("click", function () {
+    var r = lastData && lastData.reviews;
+    if (r && r.dir) openPath(r.dir);
+  });
+
+  function renderMemory(root, mem) {
+    if (!mem.length) return;
+    root.appendChild(section("memory", mem.length + " notes"));
+    var line = el("div", "mem");
+    mem.forEach(function (m, i) {
+      if (i) line.appendChild(document.createTextNode(" · "));
+      var b = el("b", null, m.title);
+      b.title = m.hook;
+      line.appendChild(b);
+    });
+    root.appendChild(line);
+  }
+
+  var lastData = null;
+
+  function render(data) {
+    lastData = data;
+    var root = document.getElementById("root");
+    var keep = root.scrollTop;
+    var frag = document.createDocumentFragment();
+    var holder = el("div");
+    if (view === "cal") {
+      renderCalendar(holder, data.calendar || {});
+    } else if (view === "help") {
+      renderHelp(holder, data.paths || {});
+    } else {
+      renderAccounts(holder, data.money || {});
+      renderBills(holder, data.bills || []);
+      renderTasks(holder, data.tasks || []);
+      renderRepos(holder, data.repos || []);
+      renderStatus(holder, data.status_files || []);
+      renderMemory(holder, data.memory || []);
+    }
+    var rv = data.reviews || {};
+    var rt = document.getElementById("revtab");
+    rt.textContent = "reviews" + (rv.count ? " (" + rv.count + ")" : "");
+    rt.style.display = rv.count ? "" : "none";
+    frag.appendChild(holder);
+    root.replaceChildren(frag);
+    root.scrollTop = keep;
+    lastGenerated = data.generated || 0;
+    tick();
+  }
+
+  // dashboard.py calls syncState({state: idle|running|ok|error, summary, log, last}).
+  var syncInfo = null;
+  function syncState(info) {
+    syncInfo = info;
+    var b = document.getElementById("sync");
+    b.className = "sync" + (info.state === "running" ? " running" : (info.state === "error" ? " error" : ""));
+    b.textContent = info.state === "running" ? "⟳ syncing…" : "⟳ sync";
+    var t = "sync tasks with recent work";
+    if (info.last) { var d = new Date(info.last * 1000); t += "\nlast sync " + DAYS[d.getDay()] + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+    if (info.summary && info.state !== "running") t += "\n" + info.summary;
+    if (info.log) t += "\n\n" + info.log;
+    b.title = t;
+    var f = document.getElementById("syncfoot");
+    f.className = info.state === "error" ? "stale" : "";
+    if (info.state === "running") f.textContent = "syncing…";
+    else if (info.summary) f.textContent = "sync: " + info.summary;
+    else if (info.last) { var l = new Date(info.last * 1000); f.textContent = "synced " + pad(l.getHours()) + ":" + pad(l.getMinutes()); }
+    else f.textContent = "";
+  }
+  document.getElementById("sync").addEventListener("click", function () {
+    if (syncInfo && syncInfo.state === "running") return;
+    post("sync", "go");
+  });
+
+  function toast(msg) {
+    var f = document.getElementById("syncfoot");
+    f.textContent = msg; f.className = "toast";
+  }
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  var DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+  // Clock + staleness line. Runs once a minute, which is all the screen needs.
+  function tick() {
+    var d = new Date();
+    document.getElementById("clock").textContent =
+      DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + "  " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+    var u = document.getElementById("updated");
+    if (!lastGenerated) { u.textContent = "waiting for data"; u.className = ""; return; }
+    var g = new Date(lastGenerated * 1000);
+    var stale = (Date.now() / 1000 - lastGenerated) > 300;
+    u.textContent = (stale ? "stale · last " : "updated ") + pad(g.getHours()) + ":" + pad(g.getMinutes());
+    u.className = stale ? "stale" : "";
+  }
+  setInterval(tick, 60000);
+  tick();
+
+  // Opening dashboard.html in a normal browser (no GTK host) shows a hint instead of nothing.
+  setTimeout(function () {
+    if (!lastGenerated) document.getElementById("root").firstChild.textContent =
+      "no data yet. Run dashboard.py, or call render(JSON) from the console.";
+  }, 2500);
+</script>
+</body>
+</html>
