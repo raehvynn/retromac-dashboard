@@ -96,3 +96,5 @@ to Claude through the `claude` command, using your own Claude plan.
 - [CHANGELOG.md](CHANGELOG.md)
 
 MIT licensed. See [LICENSE](LICENSE).
+
+If it's useful to you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/raehvyn).
