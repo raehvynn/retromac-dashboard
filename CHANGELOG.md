@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.1.0 — Meds pane (2026-12)
+## v1.1.0 — Mark I.1: Meds & Refills (2026-12)
 
 - Optional Meds pane (`DASH_HEALTH`, default `~/projects/health`): `meds.csv` (last fill, days supply,
   how many days early the pharmacy may fill) gives the next due date and the earliest fill day, plus
