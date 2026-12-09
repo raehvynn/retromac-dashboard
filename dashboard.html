@@ -105,6 +105,10 @@
   .sub { color: var(--dim); margin: 0 0 2px 2ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub.wrap { white-space: normal; overflow: visible; text-indent: -2ch; padding-left: 2ch; }
   .empty { color: var(--faint); }
+  .btns { margin: 0 0 3px 2ch; display: flex; gap: 2ch; color: var(--dim); }
+  .btn { cursor: pointer; }
+  .btn:hover, .btn.arm { color: var(--accent); }
+  .btn.arm { color: var(--amber); }
   .soon { color: var(--amber); }
   .over { color: var(--red); }
   .mem { color: var(--dim); }
@@ -141,6 +145,7 @@
   .k-reminder { --k: #6cb6ff; }
   .k-done     { --k: #5ef2a0; }
   .k-work     { --k: #5f9ea0; }
+  .k-med      { --k: #ff9ecb; }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--k); margin-right: 2px; }
   .due { color: #c792ea; }
   .due.soon { color: var(--amber); }
@@ -199,6 +204,8 @@
     <div class="hp"><b>bills</b> come from <a data-open="money">subscriptions.csv</a> and the Orage calendar (category <b>bills</b>). Click one to open its statement.</div>
     <div class="hp"><b>reviews</b>: every Monday, last week gets written up in <a data-open="reviews">weekly-reviews</a> (needs <b>--claude on</b>).</div>
 
+    <div class="hp"><b>meds</b> (optional) come from meds.csv and trips.csv in your health folder (<b>DASH_HEALTH</b>, see examples/health). <b>request sooner</b> drafts an early-refill message from a trip or holiday you entered, copies it and adds a task. It sends nothing. <b>filled today</b> (click twice) moves the next date.</div>
+
     <h2><span>writing tasks</span></h2>
     <pre class="hc">## Project
 ### Now          (or Next, Waiting)
@@ -210,7 +217,7 @@
 ## Back Burner      (folded, not counted)</pre>
 
     <h2><span>calendar colours</span></h2>
-    <div class="hp"><i class="dot k-bill"></i>pay by hand · <i class="dot k-autopay"></i>autopay · <i class="dot k-task"></i>task due · <i class="dot k-reminder"></i>Orage reminder · <i class="dot k-done"></i>ticked off · <i class="dot k-work"></i>commits</div>
+    <div class="hp"><i class="dot k-bill"></i>pay by hand · <i class="dot k-autopay"></i>autopay · <i class="dot k-task"></i>task due · <i class="dot k-reminder"></i>Orage reminder · <i class="dot k-med"></i>refill · <i class="dot k-done"></i>ticked off · <i class="dot k-work"></i>commits</div>
 
     <h2><span>commands</span><span class="count">in this folder</span></h2>
     <pre class="hc">./launch.sh                 start it
@@ -459,6 +466,54 @@ python3 collect.py --once           raw data</pre>
     }
   }
 
+  // Meds: next fill, earliest allowed day, a trip that clashes, and two buttons.
+  // Names and dates only; the message itself is built by reasons.py and never shown here.
+  function mdOf(s) { return s.slice(5); }
+  function renderMeds(root, m) {
+    var list = (m && m.meds) || [];
+    if (!list.length) return;
+    var first = list.slice().sort(function (a, b) { return a.days_to_due - b.days_to_due; })[0];
+    root.appendChild(section("meds", "next fill " + mdOf(first.due)));
+    list.forEach(function (x) {
+      var row = el("div", "row");
+      var cls = x.state === "overdue" ? "over" : (x.state === "open" || x.state === "soon" ? "soon" : "");
+      row.title = "last fill " + x.last_fill + " · due " + x.due + (x.early_days ? " · can fill " + x.early_days + " days early" : "");
+      row.appendChild(el("span", "rname", x.name + (x.dose ? " " + x.dose : "")));
+      if (x.early_days) row.appendChild(el("span", "rtag", "early OK " + mdOf(x.earliest)));
+      var d = x.days_to_due;
+      row.appendChild(el("span", "age " + cls, d < 0 ? (-d) + "d late" : (d === 0 ? "today" : d + "d")));
+      root.appendChild(row);
+      var note = x.state === "overdue" ? "overdue since " + mdOf(x.due)
+               : x.state === "open" ? "fill window open until " + mdOf(x.due) : "";
+      if (x.why === "trip" && x.trip) {
+        note = "trip " + mdOf(x.trip.leave) + " to " + mdOf(x.trip.return) + ": fill by " + mdOf(x.target) +
+               (x.needs_ok ? " (earlier than allowed, needs prescriber OK)" : "");
+      } else if (!note && x.holiday) { note = "near " + x.holiday + ", plan ahead"; }
+      if (note) root.appendChild(el("div", "sub " + cls, note));
+      var bar = el("div", "btns");
+      if (x.can_request) {
+        var rq = el("span", "btn", "[request sooner]");
+        rq.title = "draft the message, copy it and add a task (nothing is sent)";
+        rq.addEventListener("click", function () { post("meds", JSON.stringify({ action: "request", name: x.name })); });
+        bar.appendChild(rq);
+      }
+      var fd = el("span", "btn", "[filled today]");
+      fd.title = "click twice: set last fill to today and move the dates";
+      var timer = null;
+      fd.addEventListener("click", function () {
+        if (fd.classList.contains("arm")) {
+          clearTimeout(timer);
+          post("meds", JSON.stringify({ action: "filled", name: x.name }));
+        } else {
+          fd.classList.add("arm"); fd.textContent = "[sure?]";
+          timer = setTimeout(function () { fd.classList.remove("arm"); fd.textContent = "[filled today]"; }, 3000);
+        }
+      });
+      bar.appendChild(fd);
+      root.appendChild(bar);
+    });
+  }
+
   function renderBills(root, bills) {
     root.appendChild(section("bills", "next 30 days"));
     if (!bills.length) { root.appendChild(el("div", "empty", "nothing due")); return; }
@@ -500,7 +555,7 @@ python3 collect.py --once           raw data</pre>
 
   // ------------------------------------------------------------ calendar tab
   var KINDS = [["bill", "pay"], ["autopay", "autopay"], ["task", "task due"],
-               ["reminder", "reminder"], ["done", "done"], ["work", "work"]];
+               ["reminder", "reminder"], ["med", "refill"], ["done", "done"], ["work", "work"]];
   var MONTHS_LONG = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   var calMonth = null, calSel = null;
 
@@ -607,7 +662,7 @@ python3 collect.py --once           raw data</pre>
     // timeline: what's coming (bills, due tasks, reminders), then what got done
     var horizon = addDays(today, 30), back = addDays(today, -7);
     var coming = items.filter(function (i) {
-      return i.date >= today && i.date <= horizon && !i.done && /^(bill|autopay|task|reminder)$/.test(i.kind);
+      return i.date >= today && i.date <= horizon && !i.done && /^(bill|autopay|task|reminder|med)$/.test(i.kind);
     });
     var late = items.filter(function (i) { return i.kind === "task" && i.date < today; });
     root.appendChild(section("coming up", "next 30 days"));
@@ -692,6 +747,7 @@ python3 collect.py --once           raw data</pre>
       renderHelp(holder, data.paths || {});
     } else {
       renderAccounts(holder, data.money || {});
+      renderMeds(holder, data.meds || {});
       renderBills(holder, data.bills || []);
       renderPanes(holder, data.panes || []);
       renderTasks(holder, data.tasks || []);

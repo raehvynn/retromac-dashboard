@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## v1.1.0 — Meds pane (2026-12)
 
+- Optional Meds pane (`DASH_HEALTH`, default `~/projects/health`): `meds.csv` (last fill, days supply,
+  how many days early the pharmacy may fill) gives the next due date and the earliest fill day, plus
+  calendar entries. A trip in `trips.csv` that starts before the window opens moves the target to the
+  day before you leave. **request sooner** drafts an early-refill message from the trip or holiday you
+  entered (wording rotates, nothing is invented, nothing is sent), copies it and adds one task.
+  **filled today** (click twice) moves the dates. Medication prompts are kept out of sync and weekly
+  reviews. Example data in `examples/health/`, tests in `tests/test_meds.py`.
+- `taskedit.py add`: verified single-line append under a project and section.
 - Optional extra panes: point `DASH_PANES` at a folder and any `*.pane.json` file there
   (title, badge, up to 12 rows, note) shows as a block under bills. Data only, no code runs;
   files must be yours, not group/world-writable, under 32 KB; at most 4. Stale files are marked.
