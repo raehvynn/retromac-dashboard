@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "example",
+  "title": "orders",
+  "badge": "2 new",
+  "generated": 0,
+  "stale_after": 7200,
+  "rows": [
+    {"label": "New today", "value": "2", "level": "warn"},
+    {"label": "Shipped this week", "value": "14", "level": "ok"},
+    {"label": "Refunds pending", "value": "0"},
+    {"label": "Store balance", "value": "$120", "tag": "as of 9:00"}
+  ],
+  "note": "written by my-script.sh"
+}

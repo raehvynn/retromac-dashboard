@@ -81,6 +81,7 @@ Tips:
 | **Projects**     | Every git repo in your projects folder (`DASH_PROJECTS`, default `~/dev/projects`): branch, uncommitted files, how long since the last commit |
 | **Recent notes** | Newest HANDOFF / BUILD_STATUS / PLAN files                  |
 | **Bills**        | Due in the next 30 days: `subscriptions.csv` in your money folder + Orage entries in a "bills" category. Click one to open its statement |
+| **Extra panes**  | Optional, below bills: one block per `*.pane.json` file in `DASH_PANES` (see below) |
 | **Memory**       | The titles in Claude Code's memory index (if you use it)    |
 
 **Tasks** and **Accounts** are the two things you write by hand. The rest fill in on their own.
@@ -181,6 +182,17 @@ A `bills.ics` file in the money folder is never read (so a calendar export
 made from the CSV doesn't count bills twice).
 
 ---
+
+## Extra panes (optional)
+
+Any script of yours can add a small block to the list view. Point `DASH_PANES`
+in `config.env` at a folder and have the script write `<name>.pane.json` files
+there, in the format of `examples/panes/example.pane.json`: a title, an optional
+badge, up to 12 label/value rows (with an optional tag and a level of `ok`,
+`warn` or `bad` for colour) and a note. The dashboard only reads the numbers;
+no code runs. At most 4 files are shown, each under 32 KB. A file must belong
+to you and not be writable by others, or it's skipped. If `generated` is older
+than `stale_after` seconds, the block is marked stale.
 
 ## Help tab
 

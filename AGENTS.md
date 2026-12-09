@@ -18,7 +18,8 @@ in `~/documents/weekly-reviews` (weekly.py).
 | `sync.py`               | Reconciles tasks.md with recent activity (git commits, changed memory notes, prompts typed into Claude Code) via headless `claude -p --model sonnet --tools ""`. Skips the call when nothing is new. Refuses answers that drop an open item, aborts if tasks.md changed mid-run, backs up to `~/.cache/retromac-dashboard/backups`, logs to `sync-log.md`. Run by the top-bar button and every `DASH_SYNC_HOURS` (default 4), only when `DASH_CLAUDE=1`. |
 | `weekly.py`             | Weekly review: last finished week (Mon-Sun) -> `~/documents/weekly-reviews/<year>/<monday>-week-<nn>.md` + `README.md` index. Same activity sources as sync.py plus ticked items, sync-log, trash, bills; `claude -p` writes the summary, the raw lists are appended. The dashboard runs it when last week's file is missing (30-min check, 6-h retry). `DASH_REVIEWS` overrides the folder. |
 | `billmemory.py`         | Optional (`DASH_BILL_MEMORY=1`): keeps `<memory>/upcoming-bills.md` + a MEMORY.md pointer so Claude can remind about bills. Name, amount, due date, autopay only: never account, notes, files or balances. Called after each refresh, rewrites only on change; turning it off removes the note. |
-| `config.py`             | Reads `~/.config/retromac-dashboard/config.env` (KEY=value); env vars win. Written by install-autostart.sh. Holds every data path (`DASH_PROJECTS`, `DASH_MONEY`, `DASH_MEMORY_DIR`, `DASH_TRANSCRIPTS`, `DASH_ORAGE`, `DASH_REVIEWS`); `config.example.env` documents them all. New paths go here, never hard-coded in a module. |
+| `tests/`               | `python3 -m unittest discover tests`. `test_panes.py` covers the `DASH_PANES` reader (`extra_panes()` in collect.py: owner/mode/size/symlink checks, truncation, max 4 files). |
+| `config.py`             | Reads `~/.config/retromac-dashboard/config.env` (KEY=value); env vars win. Written by install-autostart.sh. Holds every data path (`DASH_PROJECTS`, `DASH_MONEY`, `DASH_MEMORY_DIR`, `DASH_TRANSCRIPTS`, `DASH_ORAGE`, `DASH_REVIEWS`, `DASH_PANES`); `config.example.env` documents them all. New paths go here, never hard-coded in a module. |
 | `launch.sh`             | Autostart entry point: waits for xfdesktop, sleeps 20 s, runs dashboard.py with system python. |
 | `install-autostart.sh`  | Writes/removes `~/.config/autostart/retromac-todolist-dashboard.desktop`. On first install asks the opt-in questions (Claude features, bill reminders) and stores the answers in config.env; `--claude on\|off` and `--bill-memory on\|off` change them later. |
 
@@ -32,6 +33,7 @@ in `~/documents/weekly-reviews` (weekly.py).
   Don't rewrite the user's items when editing it, only add or tick what they ask.
 - A `## Back Burner` project is parked: folded at the bottom, not counted as open.
 - The UI must never use `innerHTML` with file-derived text. Keep the CSP `<meta>` in dashboard.html.
+- Extra panes (`DASH_PANES/*.pane.json`) are data only: never load code from them, and keep them click-free unless clicks go through `safe_to_open()`.
 - Click-to-open goes through `safe_to_open()` in dashboard.py: folders and the
   `OPEN_TYPES` document extensions only, never executables or `.desktop` files
   (XFCE's opener runs those). Don't widen it to "anything that exists".

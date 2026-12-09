@@ -119,6 +119,10 @@
   .amt { flex: none; min-width: 9ch; text-align: right; color: #e8f3ec; }
   .amt.neg { color: var(--red); }
   .amt.none { color: var(--faint); }
+  .pval { flex: none; min-width: 7ch; text-align: right; color: #e8f3ec; }
+  .pval.ok { color: var(--accent); }
+  .pval.warn { color: var(--amber); }
+  .pval.bad { color: var(--red); }
   .total .rname { color: var(--dim); }
 
   /* tabs */
@@ -473,6 +477,27 @@ python3 collect.py --once           raw data</pre>
     });
   }
 
+  // Extra panes from DASH_PANES/*.pane.json (data only; no clicks in v1).
+  function renderPanes(root, panes) {
+    var now = Math.floor(Date.now() / 1000);
+    panes.forEach(function (p) {
+      var stale = p.stale_after > 0 && p.generated > 0 && now - p.generated > p.stale_after;
+      var h = section(p.title, stale ? "stale · " + ago(p.generated) : (p.badge || undefined));
+      if (stale) h.lastChild.className = "count stale";
+      if (p.note) h.title = p.note;
+      root.appendChild(h);
+      if (!p.rows.length) { root.appendChild(el("div", "empty", "nothing yet")); return; }
+      p.rows.forEach(function (r) {
+        var row = el("div", "row");
+        row.appendChild(el("span", "rname", r.label));
+        if (r.tag) row.appendChild(el("span", "rtag", r.tag));
+        row.appendChild(el("span", "pval" + (r.level ? " " + r.level : ""), r.value));
+        root.appendChild(row);
+      });
+      if (p.note) root.appendChild(el("div", "sub", p.note));
+    });
+  }
+
   // ------------------------------------------------------------ calendar tab
   var KINDS = [["bill", "pay"], ["autopay", "autopay"], ["task", "task due"],
                ["reminder", "reminder"], ["done", "done"], ["work", "work"]];
@@ -668,6 +693,7 @@ python3 collect.py --once           raw data</pre>
     } else {
       renderAccounts(holder, data.money || {});
       renderBills(holder, data.bills || []);
+      renderPanes(holder, data.panes || []);
       renderTasks(holder, data.tasks || []);
       renderRepos(holder, data.repos || []);
       renderStatus(holder, data.status_files || []);

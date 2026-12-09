@@ -9,6 +9,7 @@ Sources (all read-only):
   DASH_MONEY                      subscriptions.csv, accounts.csv    (default ~/projects/money)
   DASH_ORAGE                      the Orage calendar file
   DASH_REVIEWS                    weekly.py output (count + latest)
+  DASH_PANES/*.pane.json          optional extra panes (off when unset)
 All paths come from config.py; a missing source leaves its pane empty.
 
 Usage:
@@ -22,6 +23,7 @@ import glob
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -547,6 +549,77 @@ def reviews():
     return {"dir": REVIEWS_DIR, "count": len(found), "latest": found[0] if found else ""}
 
 
+# ------------------------------------------------------------ extra panes
+# A pane file is data only (no code runs): {"schema":1,"id","title","badge","generated",
+# "stale_after","rows":[{"label","value","tag"?,"level"?}],"note"}. See examples/panes/.
+PANES_DIR = config.PANES_DIR
+PANE_MAX_FILES = 4
+PANE_MAX_BYTES = 32 * 1024
+PANE_MAX_ROWS = 12
+PANE_LEVELS = ("", "ok", "warn", "bad")
+
+
+def _cut(v, n):
+    s = "" if v is None else str(v)
+    s = "".join(ch for ch in s if ch.isprintable())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def _read_pane(path):
+    """One pane file, or None. Must be ours, not group/world-writable, small, schema 1."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid()
+                or st.st_mode & 0o022 or st.st_size > PANE_MAX_BYTES):
+            return None
+        with os.fdopen(fd, "rb") as f:
+            fd = None
+            raw = f.read(PANE_MAX_BYTES + 1)
+    except OSError:
+        return None
+    finally:
+        if fd is not None:
+            os.close(fd)
+    if len(raw) > PANE_MAX_BYTES:
+        return None
+    try:
+        d = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(d, dict) or d.get("schema") != 1:
+        return None
+    rows = []
+    for r in (d.get("rows") if isinstance(d.get("rows"), list) else [])[:PANE_MAX_ROWS]:
+        if not isinstance(r, dict):
+            continue
+        level = r.get("level") if r.get("level") in PANE_LEVELS else ""
+        rows.append({"label": _cut(r.get("label"), 40), "value": _cut(r.get("value"), 16),
+                     "tag": _cut(r.get("tag"), 16), "level": level})
+    num = lambda v: int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else 0
+    name = os.path.basename(path)[: -len(".pane.json")]
+    return {"id": _cut(d.get("id") or name, 24), "title": _cut(d.get("title") or name, 24),
+            "badge": _cut(d.get("badge"), 16), "note": _cut(d.get("note"), 40),
+            "generated": num(d.get("generated")), "stale_after": num(d.get("stale_after")),
+            "rows": rows}
+
+
+def extra_panes(folder=None):
+    """Up to PANE_MAX_FILES panes from DASH_PANES/*.pane.json, sorted by file name."""
+    folder = PANES_DIR if folder is None else folder
+    if not folder or not os.path.isdir(folder):
+        return []
+    out = []
+    for path in sorted(glob.glob(os.path.join(folder, "*.pane.json")))[:PANE_MAX_FILES]:
+        p = _read_pane(path)
+        if p:
+            out.append(p)
+    return out
+
+
 # -------------------------------------------------------------------- main
 def collect():
     tasks = parse_tasks()
@@ -562,6 +635,7 @@ def collect():
         "calendar": cal,
         "reviews": reviews(),
         "money": account_balances(),
+        "panes": extra_panes(),
         # for the help tab's clickable file names
         "paths": {"here": HERE, "tasks": TASKS_FILE, "money": MONEY_DIR, "orage": ORAGE_FILE,
                   "reviews": REVIEWS_DIR,

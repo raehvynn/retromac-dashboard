@@ -49,3 +49,5 @@ MEMORY_DIR = path("DASH_MEMORY_DIR", "~/.claude/memory")      # Claude Code memo
 TRANSCRIPTS_DIR = path("DASH_TRANSCRIPTS", "~/.claude/projects")  # Claude Code session logs
 ORAGE_FILE = path("DASH_ORAGE", "~/.local/share/orage/orage.ics")
 REVIEWS_DIR = path("DASH_REVIEWS", "~/documents/weekly-reviews")
+# Optional extra panes: a folder of *.pane.json files written by your own scripts. Empty = off.
+PANES_DIR = path("DASH_PANES", "")

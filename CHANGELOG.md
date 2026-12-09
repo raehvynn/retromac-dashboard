@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Optional extra panes: point `DASH_PANES` at a folder and any `*.pane.json` file there
+  (title, badge, up to 12 rows, note) shows as a block under bills. Data only, no code runs;
+  files must be yours, not group/world-writable, under 32 KB; at most 4. Stale files are marked.
+  Example in `examples/panes/`, tests in `tests/`.
+
 ## v1.0.0 — Mark I (2026-12)
 
 First public release of RetroMac Dashboard.
