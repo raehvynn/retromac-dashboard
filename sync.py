@@ -38,6 +38,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import collect  # noqa: E402
 import config  # noqa: E402
+import meds  # noqa: E402
 import taskedit  # noqa: E402
 
 HOME = os.path.expanduser("~")
@@ -133,6 +134,8 @@ def prompt_activity(since, limit=60, until=None, width=500):
                     text = _prompt_text(m).strip()
                     # skip tool results, slash-command wrappers and system notes
                     if not text or text.startswith("<") or text.startswith("[Request interrupted"):
+                        continue
+                    if meds.is_private(text):  # health details never go to `claude -p`
                         continue
                     found.append((t, re.sub(r"\s+", " ", text)[:width]))
         except OSError:

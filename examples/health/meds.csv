@@ -1,0 +1,2 @@
+name,dose,prescriber,pharmacy,last_fill,days_supply,early_days,portal,notes
+EXAMPLE Medication X,10 mg,Dr. Example,Example Pharmacy,2026-12-01,28,2,ExamplePortal,delete this row; early_days = how many days early the pharmacy may fill (0 if none)

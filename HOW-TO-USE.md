@@ -194,6 +194,26 @@ no code runs. At most 4 files are shown, each under 32 KB. A file must belong
 to you and not be writable by others, or it's skipped. If `generated` is older
 than `stale_after` seconds, the block is marked stale.
 
+## Meds (optional)
+
+Refill dates for medication you take. Off until `meds.csv` exists in your health folder
+(`DASH_HEALTH`, default `~/projects/health`). Copy `examples/health/` there and edit.
+Keep that folder out of git: it is private.
+
+- `meds.csv`: `name,dose,prescriber,pharmacy,last_fill,days_supply,early_days,portal,notes`.
+  Next due = last fill + days supply. Earliest fill = due minus `early_days` (0 if your pharmacy
+  can't fill early). Rows starting `EXAMPLE` are ignored.
+- `trips.csv`: `destination,leave,return,notes`. If a trip starts before the fill window opens and
+  you are still away after it, the pane shows a target day before you leave and says the earlier
+  fill needs the prescriber's OK.
+- **[request sooner]** shows when there is a trip or a holiday near the window. It drafts a
+  message from those real facts (the wording rotates so it isn't the same twice in a row), puts it on
+  the clipboard, saves a copy in `<health>/drafts/`, and adds one task to a `Health` project.
+  It never sends anything and never invents a reason: with nothing on file it says so.
+- **[filled today]** (click twice) sets last fill to today.
+- Medication prompts you type to Claude are dropped before sync and weekly reviews, so health
+  details are not handed to `claude -p`.
+
 ## Help tab
 
 Click **help** under the title bar for a one-screen version of this guide: how it

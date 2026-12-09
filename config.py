@@ -47,6 +47,7 @@ PROJECTS_DIR = path("DASH_PROJECTS", "~/dev/projects")        # git repos (one l
 MONEY_DIR = path("DASH_MONEY", "~/projects/money")            # subscriptions.csv, accounts.csv
 MEMORY_DIR = path("DASH_MEMORY_DIR", "~/.claude/memory")      # Claude Code memory folder
 TRANSCRIPTS_DIR = path("DASH_TRANSCRIPTS", "~/.claude/projects")  # Claude Code session logs
+HEALTH_DIR = path("DASH_HEALTH", "~/projects/health")          # meds.csv, trips.csv (private, optional)
 ORAGE_FILE = path("DASH_ORAGE", "~/.local/share/orage/orage.ics")
 REVIEWS_DIR = path("DASH_REVIEWS", "~/documents/weekly-reviews")
 # Optional extra panes: a folder of *.pane.json files written by your own scripts. Empty = off.

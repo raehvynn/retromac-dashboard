@@ -8,6 +8,7 @@ Sources (all read-only):
   DASH_MEMORY_DIR/MEMORY.md       memory index lines                 (default ~/.claude/memory)
   DASH_MONEY                      subscriptions.csv, accounts.csv    (default ~/projects/money)
   DASH_ORAGE                      the Orage calendar file
+  DASH_HEALTH                     meds.csv, trips.csv (optional, private; shown locally only)
   DASH_REVIEWS                    weekly.py output (count + latest)
   DASH_PANES/*.pane.json          optional extra panes (off when unset)
 All paths come from config.py; a missing source leaves its pane empty.
@@ -31,6 +32,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import config  # noqa: E402
+import meds  # noqa: E402
 import taskedit  # noqa: E402
 
 HOME = config.HOME
@@ -475,9 +477,10 @@ def calendar_items(projects=None):
                                         for c in csv_bills):
             continue
         items.append(it)
+    items += meds.calendar_items(start, end, today)
     items += task_dates(projects if projects is not None else parse_tasks(), today)
     items += work_days(start, today)
-    order = {"bill": 0, "autopay": 1, "task": 2, "reminder": 3, "done": 4, "work": 5}
+    order = {"bill": 0, "autopay": 1, "med": 2, "task": 2, "reminder": 3, "done": 4, "work": 5}
     items.sort(key=lambda i: (i["date"], order.get(i["kind"], 9), i.get("time", ""), i["title"]))
     return {"start": start.isoformat(), "end": end.isoformat(), "today": today.isoformat(),
             "items": items}
@@ -635,6 +638,7 @@ def collect():
         "calendar": cal,
         "reviews": reviews(),
         "money": account_balances(),
+        "meds": meds.meds_block(),
         "panes": extra_panes(),
         # for the help tab's clickable file names
         "paths": {"here": HERE, "tasks": TASKS_FILE, "money": MONEY_DIR, "orage": ORAGE_FILE,

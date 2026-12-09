@@ -10,6 +10,7 @@ Deleted lines are appended to tasks-trash.md (date-stamped), so nothing is lost.
 
   taskedit.py toggle <line> <text>
   taskedit.py delete <line> <text>
+  taskedit.py add <project> <section> <text> [note]
 """
 import datetime as dt
 import os
@@ -114,7 +115,48 @@ def delete(line_no, text, path=TASKS_FILE):
     _write(path, lines)
 
 
+def add(project, section, text, note="", path=TASKS_FILE):
+    """Append one open item under `## project` / `### section` (both created if missing;
+    a new project goes above `## Back Burner`). Refuses an item whose text already exists."""
+    text = " ".join(str(text).split()).replace("|", "/")
+    note = " ".join(str(note).split()).replace("|", "/")
+    if not text:
+        raise ValueError("empty task")
+    lines = _read(path)
+    if any(item_text(ln) == text for ln in lines):
+        raise ValueError("task already on the list")
+    new = "- [ ] " + text + (" | " + note if note else "") + "\n"
+    head = next((i for i, ln in enumerate(lines) if ln.startswith("## ") and ln[3:].strip() == project), None)
+    if head is None:
+        at = next((i for i, ln in enumerate(lines) if re.match(r"##\s+back ?burner", ln, re.I)), len(lines))
+        block = ["## %s\n" % project, "\n", "### %s\n" % section, new, "\n"]
+        if at == len(lines) and lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        if at == len(lines) and lines and lines[-1].strip():
+            block.insert(0, "\n")
+        lines[at:at] = block
+    else:
+        end = next((i for i in range(head + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+        sec = next((i for i in range(head + 1, end)
+                    if lines[i].startswith("### ") and lines[i][4:].strip().lower() == section.lower()), None)
+        if sec is None:
+            at = end
+            while at > head + 1 and not lines[at - 1].strip():
+                at -= 1
+            lines[at:at] = ["\n", "### %s\n" % section, new]
+        else:
+            stop = next((i for i in range(sec + 1, end) if lines[i].startswith("### ")), end)
+            at = stop
+            while at > sec + 1 and not lines[at - 1].strip():
+                at -= 1
+            lines[at:at] = [new]
+    _write(path, lines)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) in (5, 6) and sys.argv[1] == "add":
+        add(*sys.argv[2:])
+        sys.exit(0)
     if len(sys.argv) != 4 or sys.argv[1] not in ("toggle", "delete"):
         sys.exit(__doc__)
     fn = toggle if sys.argv[1] == "toggle" else delete
