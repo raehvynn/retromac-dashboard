@@ -14,7 +14,7 @@ Options:
   --refresh N      seconds between refreshes (default 60)
 
 Signals:
-  USR1  refresh now      TERM/INT  quit
+  HUP   refresh now      TERM/INT  quit   (never USR1/USR2: WebKit uses them, see HANDOFF.md)
 """
 import argparse
 import datetime as dt
@@ -62,7 +62,8 @@ LAPTOP_SIZE = (400, 470)    # fallback: bottom-right, below conky's top-right wi
 SYNC_HOURS = float(config.get("DASH_SYNC_HOURS", "4"))
 # While the hardware tab is open the readout refreshes this often (seconds). It stops when you leave the tab.
 try:
-    HW_SECONDS = max(2.0, min(30.0, float(config.get("DASH_HW_SECONDS", "4"))))
+    _hw = float(config.get("DASH_HW_SECONDS", "4"))
+    HW_SECONDS = 0.0 if _hw <= 0 else max(2.0, min(30.0, _hw))   # 0 = live feed off
 except ValueError:
     HW_SECONDS = 4.0
 SYNC_CHECK_SECONDS = 600    # how often to check whether an automatic sync is due
@@ -265,7 +266,7 @@ class Dashboard:
             view = self._msg_text(js_result)
         except Exception:
             return
-        self.hw_live = (view == "hw")
+        self.hw_live = (view == "hw") and HW_SECONDS > 0
         watchdog.log("view: " + view[:12])
         if self.hw_live:
             self.hw_poll()
@@ -500,7 +501,9 @@ def main():
     _lock = single_instance()  # noqa: F841
     app = Dashboard(args.monitor, max(5, args.refresh))
 
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, lambda: (app.refresh(), True)[1])
+    # SIGHUP, not SIGUSR1/SIGUSR2: JavaScriptCore pauses threads for garbage collection with SIGUSR1, so a
+    # handler on it makes the collector wait forever and freezes the window (found 2026-12-09).
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGHUP, lambda: (app.refresh(), True)[1])
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (Gtk.main_quit(), False)[1])
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (Gtk.main_quit(), False)[1])
     # If WebKit wedges and the window stops answering, restart instead of staying frozen.

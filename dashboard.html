@@ -232,7 +232,7 @@
     <pre class="hc">./launch.sh                 start it
                             (DASH_DELAY=0: no 20 s wait)
 pgrep -f '^/usr/bin/python3 -I .*/dashboard\.py$'
-kill -USR1 &lt;pid&gt;            refresh now
+kill -HUP &lt;pid&gt;             refresh now
 kill &lt;pid&gt;                  stop it
 
 ./install-autostart.sh      start at login

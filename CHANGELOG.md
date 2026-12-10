@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.2.2 — Mark I.2.2: Freeze Fixed (2026-12)
+
+- **Fixed the frozen window.** Root cause: the "refresh now" handler used `SIGUSR1`, which WebKit's
+  JavaScriptCore uses to pause threads for garbage collection. The handler swallowed the pause request and
+  the collector waited forever, freezing the window about 2 minutes after the Hardware tab's live feed
+  started. **Refresh now is now `kill -HUP <pid>`** (was `kill -USR1`); docs and the help tab are updated, and
+  `tests/test_signals.py` keeps `SIGUSR1`/`SIGUSR2` out of the code.
+- `DASH_HW_SECONDS=0` switches the live feed off.
+- `tools/diagnostics/webkit_stress.py` gained `--real-window` (the dashboard's transparent, keep-below window)
+  and `--handle-signal usr1|usr2|hup`, which reproduces the freeze on demand.
+- The watchdog stays as a safety net.
+
 ## v1.2.1 — Mark I.2.1: Self-Healing Window (2026-12)
 
 - **Frozen-window watchdog** (`watchdog.py`): the window runs WebKit, and in rare cases WebKit wedges (one of its

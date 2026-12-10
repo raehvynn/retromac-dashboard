@@ -2,6 +2,13 @@
 
 Newest first. Release notes with the details live on the GitHub releases page and in `CHANGELOG.md`.
 
+## 2026-12-09: Mark I.2.2 (v1.2.2), freeze fixed
+Root cause of the frozen window found: the "refresh now" `SIGUSR1` handler collided with JavaScriptCore's
+GC thread-pause signal. Found by bisecting with a bare WebKit window (feed rate, subprocesses, worker thread,
+window flags and the real page were all ruled out) until adding only a `SIGUSR1` handler to a clean harness froze
+it in ~130 s. Refresh is now `SIGHUP`. The watchdog caught a real freeze live (and logged the GC threads that
+pointed at this), so it stays as a safety net.
+
 ## 2026-12-09: Mark I.2.1 (v1.2.1), a self-healing window
 The window froze twice (WebKit thread spinning, main loop dead, `SIGTERM` ignored). Stress tests could not
 reproduce it, so instead of guessing at the cause the dashboard got a watchdog that restarts it and logs the

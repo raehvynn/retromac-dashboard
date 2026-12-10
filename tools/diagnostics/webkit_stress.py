@@ -3,12 +3,18 @@
 stops answering. Used while hunting the rare "window frozen, one thread spinning" bug (see HANDOFF.md).
 
   /usr/bin/python3 -I webkit_stress.py [--mode eval|run|evalcb] [--interval-ms 100] [--seconds 150]
-                                       [--size 460x980] [--at 20,20] [--messages] [--rows 60]
+                                       [--size 460x980] [--at 20,20] [--messages] [--rows 60] [--real-window]
+                                       [--handle-signal usr1|usr2|hup]
 
   --mode      how page updates are pushed: evaluate_javascript (eval), run_javascript (run),
               or evaluate_javascript with a callback (evalcb)
   --messages  also post a script message from the page every 50 ms (the click path)
   --rows      DOM rows rebuilt per push (repaint load); 0 = just set one text node
+  --handle-signal NAME  register a GLib handler for that signal, like the dashboard does for "refresh now".
+              `--handle-signal usr1` reproduces the 2026-12-09 freeze (JavaScriptCore pauses threads for GC
+              with SIGUSR1, so a handler there makes the collector wait forever); `hup` is safe.
+  --real-window  give the test window the dashboard's own window setup: transparent (RGBA visual and
+              background), kept below other windows, sticky, no focus
 
 Prints "OK ..." or "FROZEN after N s". Needs a display; the window is small and borderless.
 """
@@ -34,6 +40,8 @@ ap.add_argument("--size", default="460x980")
 ap.add_argument("--at", default="20,20")
 ap.add_argument("--messages", action="store_true")
 ap.add_argument("--rows", type=int, default=60)
+ap.add_argument("--real-window", action="store_true")
+ap.add_argument("--handle-signal", choices=["usr1", "usr2", "hup"])
 a = ap.parse_args()
 w, h = (int(x) for x in a.size.split("x"))
 x, y = (int(v) for v in a.at.split(","))
@@ -43,6 +51,21 @@ win.set_default_size(w, h)
 win.move(x, y)
 win.set_decorated(False)
 win.set_skip_taskbar_hint(True)
+if a.real_window:
+    from gi.repository import Gdk
+    win.set_title("webkit-stress")
+    win.set_resizable(False)
+    win.set_skip_pager_hint(True)
+    win.set_accept_focus(False)
+    win.set_focus_on_map(False)
+    win.set_keep_below(True)
+    win.stick()
+    win.set_size_request(w, h)
+    win.set_app_paintable(True)
+    _screen = win.get_screen()
+    _visual = _screen.get_rgba_visual()
+    if _visual is not None and _screen.is_composited():
+        win.set_visual(_visual)
 settings = WebKit2.Settings()
 settings.set_enable_webgl(False)
 settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
@@ -58,6 +81,8 @@ if a.messages:
     ucm.connect("script-message-received::fan", on_msg)
 view = WebKit2.WebView.new_with_user_content_manager(ucm)
 view.set_settings(settings)
+if a.real_window:
+    view.set_background_color(Gdk.RGBA(0, 0, 0, 0))
 poster = ("setInterval(function(){window.webkit.messageHandlers.fan.postMessage(JSON.stringify({action:'floor',value:3000}))},50);"
           if a.messages else "")
 view.load_html("<body style='background:#07110c;color:#9fe;font:13px monospace;margin:0'><div id=o></div><script>" + poster +
@@ -87,6 +112,10 @@ def push():
     return True
 
 
+if a.handle_signal:
+    import signal
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, getattr(signal, "SIG" + a.handle_signal.upper()), lambda: True)
+    print("handling SIG" + a.handle_signal.upper(), flush=True)
 GLib.timeout_add(500, beat)
 GLib.timeout_add(a.interval_ms, push)
 t0 = time.monotonic()

@@ -44,6 +44,9 @@ in `~/documents/weekly-reviews` (weekly.py).
 
 ## Rules
 
+- Never register a handler for `SIGUSR1` or `SIGUSR2`: WebKit's JavaScriptCore uses them to pause threads for
+  garbage collection, and a handler freezes the window within minutes. "Refresh now" is `SIGHUP`
+  (`tests/test_signals.py` guards this).
 - Keep it light. This is a 2012 MacBook Pro with a known thermal problem: no
   animation loops, no polling faster than the refresh timer (one exception: the hardware tab's
   `DASH_HW_SECONDS` sensor read, which runs only while that tab is showing), software rendering
@@ -77,7 +80,7 @@ in `~/documents/weekly-reviews` (weekly.py).
 ```
 python3 collect.py --once | python3 -m json.tool   # data layer alone
 pgrep -f '^/usr/bin/python3 -I .*/dashboard\.py$'                   # find it (anchored: don't match your own shell)
-kill -USR1 <pid>                                   # refresh now
+kill -HUP <pid>                                    # refresh now (never USR1/USR2: WebKit uses them)
 DASH_PREFERRED=NOPE DASH_DELAY=0 ./launch.sh       # simulate HDMI unplugged
 cat ~/.cache/retromac-todolist-dashboard.log       # last start's output
 ```

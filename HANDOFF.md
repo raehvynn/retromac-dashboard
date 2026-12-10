@@ -4,31 +4,34 @@ Read this first when you (or a coding agent) pick the project up. `AGENTS.md` sa
 what the rules are; this file says **what state it is in and what to do next**. Update it at the end of
 every working session. The history of how it got here is in `docs/DEVLOG.md`.
 
-## State (v1.2.1, "Mark I.2.1")
+## State (v1.2.2, "Mark I.2.2")
 
 Shipped and public: tasks, repos, bills, accounts, calendar, weekly reviews, optional Claude sync (Mark I),
 the optional **Meds pane** (v1.1.0), the **Hardware tab + fan control** (v1.2.0), and the **frozen-window
-watchdog**, all-tab screenshots and the developer setup (v1.2.1).
+watchdog**, all-tab screenshots and the developer setup (v1.2.1), and the **fix for the freeze** (v1.2.2).
 
-Everything is committed on `main`. Tests: `python3 -m unittest discover tests` (49 at the time of writing).
+Everything is committed on `main`. Tests: `python3 -m unittest discover tests` (51 at the time of writing).
 
-## Open issue: the rare frozen window (root cause not found)
+## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
 
-- **Symptom:** the window stops painting and ignores clicks; one thread inside the dashboard process spins at
-  ~100% CPU calling `sched_yield`, the main thread waits on a futex, and `SIGTERM` is ignored (needs
-  `kill -9`). WebKit's helper processes stay idle. Seen twice in one evening, both with the Hardware tab open
-  and the fan controls used a few minutes earlier. No freeze was ever seen before the Hardware tab existed.
-- **Ruled out (could not reproduce with `tools/diagnostics/webkit_stress.py`):** `evaluate_javascript` pushes
-  every 100 ms for 150 s (1,488 pushes), script-message floods (2,942 messages) and 747 full-size repaints.
-- **Mitigation:** `watchdog.py` restarts the window after `DASH_HANG_SECONDS` (default 60) and logs which
-  thread was spinning. If you see `watchdog:` lines in `~/.cache/retromac-todolist-dashboard.log` or `.log.prev`,
-  that is the evidence: capture it in this file.
-- **Next steps, cheapest first:**
-  1. Run with `DASH_HANG_SECONDS=0` and `tools/diagnostics/freeze_monitor.sh <pid> <report>` until it freezes,
-     then read the report (which thread, what it is doing) before killing it.
-  2. A/B test: add a switch that turns the live feed off (`DASH_HW_SECONDS=0`) and see whether freezes stop.
-  3. Replace the pushed `evaluate_javascript` feed with a pull model (a custom URI scheme the page polls),
-     so the UI process creates no JavaScript values per tick.
+- **Symptom:** the window stopped painting and ignored clicks; one thread spun at ~100% CPU in
+  `sched_yield`, the main thread waited on a futex, and `SIGTERM` was ignored (needed `kill -9`). With the
+  Hardware tab's live feed on it froze about 2 minutes after every start.
+- **Cause:** `dashboard.py` had a GLib handler on `SIGUSR1` ("refresh now"). JavaScriptCore (inside WebKit)
+  stops threads for garbage collection **with `SIGUSR1`**. The handler swallowed the pause request, so the
+  collector spun forever waiting for an acknowledgement. It was latent since v1.0 because the window process
+  rarely ran a GC; the live feed (v1.2.0) made one happen every couple of minutes.
+- **Proof:** `tools/diagnostics/webkit_stress.py --real-window --handle-signal usr1` froze in ~130 s every time;
+  the same run with `hup` (or no handler) stayed clean for 220 s; the real dashboard ran 7+ minutes on the
+  Hardware tab after the change.
+- **Fix and rules:** refresh-now is now `kill -HUP <pid>`. Never handle `SIGUSR1`/`SIGUSR2` in this process
+  (`tests/test_signals.py` guards it).
+- **Ruled out on the way (all still froze or were clean without the signal handler):** push rate (2 s and 4 s
+  both froze at ~2 min, so it is GC/time driven, not count driven), git subprocesses, a worker thread for the
+  sensor read, the transparent / keep-below window setup, and the real page in a bare window. Turning the live
+  feed off avoided the freeze only because no GC ran.
+- `watchdog.py` stays as a safety net for any other wedge. If `watchdog:` lines ever appear in the log, record
+  them here.
 
 ## Decisions worth keeping (and why)
 
@@ -65,11 +68,12 @@ Everything is committed on `main`. Tests: `python3 -m unittest discover tests` (
 - The window id changes on every restart, and synthetic clicks (`xdotool`) hit whatever window is on top.
 - Use the system `/usr/bin/python3` (it has `gi`/WebKit2). WebKit's software renderer ghosts old frames
   through a see-through panel: keep the panel opaque and use the `redraw()` trick after big changes.
+- Never register a handler for `SIGUSR1` or `SIGUSR2` (WebKit/JavaScriptCore use them to pause threads): it
+  freezes the window within minutes. Use `SIGHUP` for "refresh now".
 - zsh treats `$var:r` as a modifier: write `${var}` before a colon.
 
 ## Backlog (ideas, not promises)
 
-- Pull-model transport for the live feed (see above).
 - A thermal alert: flag the top bar when the CPU stays at 95 C or more for a few minutes.
 - Pause the live feed while the window is hidden or the screen is locked.
 - Headless render tests for `dashboard.html` using the screenshot harness.
