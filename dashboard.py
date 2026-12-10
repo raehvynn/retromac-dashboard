@@ -43,6 +43,7 @@ sys.path.insert(0, HERE)
 import billmemory  # noqa: E402
 import collect  # noqa: E402
 import config  # noqa: E402
+import hardware  # noqa: E402
 import meds  # noqa: E402
 import reasons  # noqa: E402
 import sync  # noqa: E402
@@ -58,6 +59,11 @@ MARGIN = 24
 HDMI_SIZE = (460, 980)      # width, max height on the big screen
 LAPTOP_SIZE = (400, 470)    # fallback: bottom-right, below conky's top-right widget
 SYNC_HOURS = float(config.get("DASH_SYNC_HOURS", "4"))
+# While the hardware tab is open the readout refreshes this often (seconds). It stops when you leave the tab.
+try:
+    HW_SECONDS = max(2.0, min(30.0, float(config.get("DASH_HW_SECONDS", "4"))))
+except ValueError:
+    HW_SECONDS = 4.0
 SYNC_CHECK_SECONDS = 600    # how often to check whether an automatic sync is due
 WEEKLY_CHECK_SECONDS = 1800  # how often to check for a finished week with no review yet
 WEEKLY_RETRY_SECONDS = 6 * 3600  # after a failed review, wait this long before trying again
@@ -126,6 +132,9 @@ class Dashboard:
         self.refreshing = False
         self.loaded = False
         self.syncing = False
+        self.hw_live = False
+        self.hw_busy = False
+        self.hw_timer = None
         self.sync_info = {"state": "idle", "summary": "", "log": ""}
         self.refresh_seconds = refresh_seconds
 
@@ -164,6 +173,10 @@ class Dashboard:
         ucm.connect("script-message-received::open", self.on_open_message)
         ucm.register_script_message_handler("task")
         ucm.connect("script-message-received::task", self.on_task_message)
+        ucm.register_script_message_handler("view")
+        ucm.connect("script-message-received::view", self.on_view_message)
+        ucm.register_script_message_handler("fan")
+        ucm.connect("script-message-received::fan", self.on_fan_message)
         ucm.register_script_message_handler("meds")
         ucm.connect("script-message-received::meds", self.on_meds_message)
         ucm.register_script_message_handler("sync")
@@ -244,6 +257,79 @@ class Dashboard:
         except Exception as e:  # stale line, missing file, bad message
             self._js("toast(%s)" % json.dumps("not saved: " + str(e)[:80]))
         self.refresh()
+
+    # -- hardware tab: a fast refresh that only runs while the tab is showing
+    def on_view_message(self, ucm, js_result):
+        try:
+            view = self._msg_text(js_result)
+        except Exception:
+            return
+        self.hw_live = (view == "hw")
+        if self.hw_live:
+            self.hw_poll()
+            if not self.hw_timer:
+                self.hw_timer = GLib.timeout_add(int(HW_SECONDS * 1000), self.on_hw_timer)
+
+    def on_hw_timer(self):
+        if not self.hw_live:
+            self.hw_timer = None
+            return False  # leave the tab = the timer stops
+        self.hw_poll()
+        return True
+
+    def hw_poll(self):
+        if self.hw_busy:
+            return
+        self.hw_busy = True
+        threading.Thread(target=self._hw_worker, daemon=True).start()
+
+    def _hw_worker(self):
+        try:
+            payload = json.dumps(hardware.sample())
+        except Exception as e:  # a sensor read must never take the window down
+            print("hardware:", e, flush=True)
+            payload = None
+        GLib.idle_add(self._hw_push, payload)
+
+    def _hw_push(self, payload):
+        self.hw_busy = False
+        if payload and self.hw_live:
+            self._js("hwUpdate(%s)" % payload)
+        return False
+
+    def on_fan_message(self, ucm, js_result):
+        """{"action": "preset", "value": "cool"} or {"action": "floor", "value": 3000}.
+        Validated here and again by the root helper, which is the real gatekeeper."""
+        try:
+            msg = json.loads(self._msg_text(js_result))
+            action, value = msg.get("action"), msg.get("value")
+            if action == "preset" and value in hardware.PRESETS:
+                args = ["preset", value]
+            elif action == "floor" and 1000 <= int(value) <= 9999:
+                args = ["floor", str(int(value))]
+            else:
+                raise ValueError("bad fan request")
+        except Exception as e:
+            self._js("toast(%s)" % json.dumps("not saved: " + str(e)[:80]))
+            return
+        if not os.path.exists(hardware.HELPER):
+            self._js("toast(%s)" % json.dumps("fan helper not installed: run ./install-fan-helper.sh"))
+            return
+        threading.Thread(target=self._fan_worker, args=(args,), daemon=True).start()
+
+    def _fan_worker(self, args):
+        try:
+            r = subprocess.run(["pkexec", hardware.HELPER] + args, capture_output=True, text=True, timeout=45)
+            out = (r.stdout.strip() or r.stderr.strip() or "no answer")[:80]
+            note = ("fan: " + out) if r.returncode == 0 else ("fan not changed: " + out)
+        except (OSError, subprocess.SubprocessError) as e:
+            note = "fan not changed: " + str(e)[:60]
+        GLib.idle_add(self._fan_done, note)
+
+    def _fan_done(self, note):
+        self._js("toast(%s)" % json.dumps(note))
+        self.hw_poll()
+        return False
 
     def on_meds_message(self, ucm, js_result):
         """{"action": "request"|"filled", "name": "..."} from the Meds pane buttons.

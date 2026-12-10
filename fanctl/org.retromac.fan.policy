@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>RetroMac Dashboard</vendor>
+  <action id="org.retromac.fan.set">
+    <description>Change the fan curve (mbpfan thresholds or minimum speed)</description>
+    <message>Authentication is required to change the fan settings</message>
+    <defaults>
+      <!-- No password for you at your own desktop; not for remote or inactive sessions.
+           The helper can only pick a preset or a clamped minimum speed. -->
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/sbin/retromac-fan</annotate>
+  </action>
+</policyconfig>

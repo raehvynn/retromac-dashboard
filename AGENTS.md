@@ -19,6 +19,8 @@ in `~/documents/weekly-reviews` (weekly.py).
 | `weekly.py`             | Weekly review: last finished week (Mon-Sun) -> `~/documents/weekly-reviews/<year>/<monday>-week-<nn>.md` + `README.md` index. Same activity sources as sync.py plus ticked items, sync-log, trash, bills; `claude -p` writes the summary, the raw lists are appended. The dashboard runs it when last week's file is missing (30-min check, 6-h retry). `DASH_REVIEWS` overrides the folder. |
 | `meds.py`               | Optional Meds pane (`DASH_HEALTH`: `meds.csv`, `trips.csv`). Date math (due, earliest fill, trip-adjusted target), calendar entries, `mark_filled()`, `is_private()` (sync/weekly drop medication prompts). Data is private: never in the repo, never in memory files or Claude prompts. |
 | `reasons.py`            | Drafts the early-refill message from facts on file (trip or holiday) with rotating wording. Returns None with no facts: never invents a reason. Stdlib only. |
+| `hardware.py`           | Hardware tab data: reads `/sys` (applesmc, coretemp, power_supply) and `/proc` directly, read-only, no root. `sample()` = one live reading (+ text-sparkline history), `specs()` = static facts with no hostname/serial/MAC, `PRESETS` mirrors the helper's table (a test keeps them equal). |
+| `fanctl/`, `install-fan-helper.sh` | Root fan helper `retromac-fan` (installed to `/usr/local/sbin`, polkit rule `org.retromac.fan.policy`). Standalone on purpose: root never runs code from this user-writable folder. Only fixed preset names or one clamped RPM; edits `/etc/mbpfan.conf` (mbpfan stays in charge); `max_temp` ceiling 80 C; never caps `max_fan1_speed`; backs up + restores on failed restart. Don't widen what it accepts. |
 | `billmemory.py`         | Optional (`DASH_BILL_MEMORY=1`): keeps `<memory>/upcoming-bills.md` + a MEMORY.md pointer so Claude can remind about bills. Name, amount, due date, autopay only: never account, notes, files or balances. Called after each refresh, rewrites only on change; turning it off removes the note. |
 | `tests/`               | `python3 -m unittest discover tests`. `test_panes.py` covers the `DASH_PANES` reader (`extra_panes()` in collect.py: owner/mode/size/symlink checks, truncation, max 4 files). |
 | `config.py`             | Reads `~/.config/retromac-dashboard/config.env` (KEY=value); env vars win. Written by install-autostart.sh. Holds every data path (`DASH_PROJECTS`, `DASH_MONEY`, `DASH_MEMORY_DIR`, `DASH_TRANSCRIPTS`, `DASH_ORAGE`, `DASH_REVIEWS`, `DASH_PANES`); `config.example.env` documents them all. New paths go here, never hard-coded in a module. |
@@ -28,7 +30,8 @@ in `~/documents/weekly-reviews` (weekly.py).
 ## Rules
 
 - Keep it light. This is a 2012 MacBook Pro with a known thermal problem: no
-  animation loops, no polling faster than the refresh timer, software rendering
+  animation loops, no polling faster than the refresh timer (one exception: the hardware tab's
+  `DASH_HW_SECONDS` sensor read, which runs only while that tab is showing), software rendering
   (`WEBKIT_DISABLE_COMPOSITING_MODE`, hardware acceleration off).
 - `tasks.md` is the source of truth for tasks. Only `taskedit.py` (single-line,
   verified edits: tick, delete, and `add` for the Meds "request sooner" task) and `sync.py` (validated, backed up) write to it from code.

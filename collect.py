@@ -8,6 +8,7 @@ Sources (all read-only):
   DASH_MEMORY_DIR/MEMORY.md       memory index lines                 (default ~/.claude/memory)
   DASH_MONEY                      subscriptions.csv, accounts.csv    (default ~/projects/money)
   DASH_ORAGE                      the Orage calendar file
+  /sys, /proc                     hardware tab: temperatures, fans, usage, battery (hardware.py)
   DASH_HEALTH                     meds.csv, trips.csv (optional, private; shown locally only)
   DASH_REVIEWS                    weekly.py output (count + latest)
   DASH_PANES/*.pane.json          optional extra panes (off when unset)
@@ -32,6 +33,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import config  # noqa: E402
+import hardware  # noqa: E402
 import meds  # noqa: E402
 import taskedit  # noqa: E402
 
@@ -639,6 +641,7 @@ def collect():
         "reviews": reviews(),
         "money": account_balances(),
         "meds": meds.meds_block(),
+        "hw": hardware.snapshot(),
         "panes": extra_panes(),
         # for the help tab's clickable file names
         "paths": {"here": HERE, "tasks": TASKS_FILE, "money": MONEY_DIR, "orage": ORAGE_FILE,

@@ -109,6 +109,13 @@
   .btn { cursor: pointer; }
   .btn:hover, .btn.arm { color: var(--accent); }
   .btn.arm { color: var(--amber); }
+  .btn.on { color: var(--accent); }
+  .btns.off .btn { color: var(--faint); cursor: default; }
+  .hwslider { align-items: center; }
+  .hwslider .rname { flex: 0 0 auto; }
+  .hwslider input[type=range] { flex: 1 1 auto; min-width: 0; height: 16px; margin: 0 6px; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+  .hwslider input[type=range]::-webkit-slider-runnable-track { height: 3px; background: var(--dim); border-radius: 2px; }
+  .hwslider input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 9px; height: 15px; margin-top: -6px; background: var(--accent); border: 0; border-radius: 2px; }
   .soon { color: var(--amber); }
   .over { color: var(--red); }
   .mem { color: var(--dim); }
@@ -192,7 +199,7 @@
 <body>
 <div class="panel">
   <div class="bar"><span id="title">retromac://dashboard</span><span class="sync" id="sync" title="sync tasks with recent work">⟳ sync</span><span class="clock" id="clock"></span></div>
-  <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
+  <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="hw">hardware</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
   <div class="scroll" id="root"><div class="empty">loading…</div></div>
   <!-- help tab: static text, cloned into the page. data-open="key" makes a name
        clickable (key from data.paths, or "here/<file>" for a file in this folder). -->
@@ -205,6 +212,8 @@
     <div class="hp"><b>reviews</b>: every Monday, last week gets written up in <a data-open="reviews">weekly-reviews</a> (needs <b>--claude on</b>).</div>
 
     <div class="hp"><b>meds</b> (optional) come from meds.csv and trips.csv in your health folder (<b>DASH_HEALTH</b>, see examples/health). <b>request sooner</b> drafts an early-refill message from a trip or holiday you entered, copies it and adds a task. It sends nothing. <b>filled today</b> (click twice) moves the next date.</div>
+
+    <div class="hp"><b>hardware</b> tab: live temperatures, fan speed, CPU, memory, disk and battery, refreshed every few seconds while you are on it (and not at all when you are not). <b>Fan control</b> needs a one-time <b>./install-fan-helper.sh</b>: presets (cool / balanced / quiet / max) move mbpfan's thresholds, the slider sets the lowest fan speed. mbpfan still ramps the fan when it is hot, and full speed is always reached by 80 °C.</div>
 
     <h2><span>writing tasks</span></h2>
     <pre class="hc">## Project
@@ -696,6 +705,172 @@ python3 collect.py --once           raw data</pre>
     });
   }
 
+  // ------------------------------------------------------------ hardware tab
+  // dashboard.py sends a fresh reading (hwUpdate) every few seconds while this tab is open
+  // and stops when you leave it. The fan controls are built once and kept, so a slider drag
+  // is not wiped by the next reading. Text only: no innerHTML, no canvas, no animation.
+  var lastSample = null, hwCtl = null, hwParts = null, hwDrag = false, hwSend = null;
+  var SPARK = "▁▂▃▄▅▆▇█";
+  var GROUP_NAMES = { cpu: "cpu", memory: "memory", chipset: "chipset", battery: "battery", "case": "case", other: "other" };
+  function spark(vals, lo, hi) {
+    var out = "";
+    (vals || []).forEach(function (v) {
+      if (v === null || v === undefined) { out += " "; return; }
+      out += SPARK.charAt(Math.round(Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 7));
+    });
+    return out;
+  }
+  function meter(frac, width) {
+    var n = Math.round(Math.max(0, Math.min(1, frac || 0)) * width);
+    return new Array(n + 1).join("█") + new Array(width - n + 1).join("░");
+  }
+  function tcls(c) { return c >= 85 ? "bad" : (c >= 70 ? "warn" : ""); }
+  function gbOf(mb) { return (mb / 1024).toFixed(1); }
+  function upText(s) {
+    var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    return (d ? d + "d " : "") + h + "h " + m + "m";
+  }
+  function hwRow(parent, name, tag, val, cls) {
+    var row = el("div", "row");
+    row.appendChild(el("span", "rname", name));
+    if (tag) row.appendChild(el("span", "rtag", tag));
+    row.appendChild(el("span", "pval" + (cls ? " " + cls : ""), val));
+    parent.appendChild(row);
+  }
+
+  function fillFans(c, s) {
+    c.replaceChildren();
+    var fl = s.fans || [], h = s.history || {};
+    c.appendChild(section("fans", s.cpu_c === null || s.cpu_c === undefined ? undefined : "cpu " + s.cpu_c.toFixed(0) + "°C"));
+    fl.forEach(function (f) {
+      var span = f.max - f.min;
+      hwRow(c, f.label, meter(span > 0 ? (f.rpm - f.min) / span : 0, 12), f.rpm + " rpm", f.max && f.rpm >= f.max - 100 ? "warn" : "");
+      c.appendChild(el("div", "sub", "min " + f.min + " · max " + f.max + " · target " + f.target + (f.manual ? " · mbpfan in control" : " · automatic")));
+    });
+    if (!fl.length) c.appendChild(el("div", "empty", "no fan found"));
+    if (h.rpm && h.rpm.length > 2) {
+      c.appendChild(el("div", "sub", "fan  " + spark(h.rpm, 0, fl.length && fl[0].max ? fl[0].max : 6200)));
+      c.appendChild(el("div", "sub", "temp " + spark(h.cpu_c, 40, 100)));
+      c.appendChild(el("div", "sub", "cpu  " + spark(h.cpu_pct, 0, 100)));
+    }
+  }
+
+  function fillRest(c, s) {
+    c.replaceChildren();
+    var temps = s.temps || [], last = null;
+    c.appendChild(section("temperatures", temps.length + " sensors"));
+    temps.forEach(function (t) {
+      if (t.group !== last) { last = t.group; c.appendChild(el("div", "sub", GROUP_NAMES[t.group] || t.group)); }
+      hwRow(c, t.label, "", t.c.toFixed(1) + "°C", tcls(t.c));
+    });
+    if (!temps.length) c.appendChild(el("div", "empty", "no sensors found"));
+
+    var u = s.usage || {}, hasCpu = u.cpu_pct !== null && u.cpu_pct !== undefined;
+    c.appendChild(section("usage", hasCpu ? "cpu " + u.cpu_pct.toFixed(0) + "%" : undefined));
+    if (hasCpu) hwRow(c, "cpu", meter(u.cpu_pct / 100, 12), u.cpu_pct.toFixed(0) + "%", u.cpu_pct >= 90 ? "warn" : "");
+    c.appendChild(el("div", "sub", "load " + (u.load || []).join(" ") + (u.mhz ? " · " + u.mhz + " MHz" : "") + (u.governor ? " · " + u.governor : "")));
+    if (u.mem_total_mb) hwRow(c, "memory", meter(u.mem_used_mb / u.mem_total_mb, 12), gbOf(u.mem_used_mb) + " / " + gbOf(u.mem_total_mb) + " GB", u.mem_used_mb / u.mem_total_mb > 0.9 ? "warn" : "");
+    if (u.swap_total_mb) hwRow(c, "swap", meter(u.swap_used_mb / u.swap_total_mb, 12), gbOf(u.swap_used_mb) + " / " + gbOf(u.swap_total_mb) + " GB", u.swap_used_mb > u.swap_total_mb / 2 ? "warn" : "");
+    if (u.disk_total_gb) hwRow(c, "disk /", meter(u.disk_used_gb / u.disk_total_gb, 12), u.disk_used_gb.toFixed(0) + " / " + u.disk_total_gb.toFixed(0) + " GB", u.disk_used_gb / u.disk_total_gb > 0.9 ? "warn" : "");
+    if (u.uptime_s !== null && u.uptime_s !== undefined) c.appendChild(el("div", "sub", "up " + upText(u.uptime_s)));
+
+    var b = s.battery;
+    if (b) {
+      var pct = b.pct === null || b.pct === undefined ? null : b.pct;
+      c.appendChild(section("power", b.ac === true ? "plugged in" : (b.ac === false ? "on battery" : undefined)));
+      hwRow(c, "battery", meter((pct || 0) / 100, 12), pct === null ? "?" : pct.toFixed(0) + "%", pct !== null && pct <= 15 && b.ac === false ? "bad" : "");
+      var bits = [b.status, b.volts ? b.volts + " V" : "", b.watts ? b.watts + " W" : "", b.cycles ? b.cycles + " cycles" : ""].filter(Boolean);
+      if (bits.length) c.appendChild(el("div", "sub", bits.join(" · ")));
+    }
+  }
+
+  // Fan control: presets move mbpfan's temperature thresholds, the slider sets the lowest speed
+  // it may run. Neither can limit the top speed or lift the 80 °C full-speed ceiling (the root
+  // helper enforces that), and mbpfan still ramps the fan when it is hot.
+  function buildFanControls() {
+    var c = el("div"), p = { presets: {} };
+    c.appendChild(section("fan control", "mbpfan keeps the safety limits"));
+    p.bar = el("div", "btns");
+    ["cool", "balanced", "quiet", "max"].forEach(function (name) {
+      var b = el("span", "btn", "[" + name + "]");
+      b.addEventListener("click", function () {
+        if (!p.bar.classList.contains("off")) post("fan", JSON.stringify({ action: "preset", value: name }));
+      });
+      p.bar.appendChild(b);
+      p.presets[name] = b;
+    });
+    c.appendChild(p.bar);
+    p.curve = el("div", "sub");
+    c.appendChild(p.curve);
+    var row = el("div", "row hwslider");
+    row.appendChild(el("span", "rname", "min speed"));
+    p.slider = document.createElement("input");
+    p.slider.type = "range";
+    row.appendChild(p.slider);
+    p.val = el("span", "pval", "");
+    row.appendChild(p.val);
+    c.appendChild(row);
+    p.slider.addEventListener("input", function () { hwDrag = true; p.val.textContent = p.slider.value + " rpm"; });
+    p.slider.addEventListener("change", function () {
+      clearTimeout(hwSend);   // arrow keys fire many changes; send only the last
+      hwSend = setTimeout(function () {
+        hwDrag = false;
+        if (!p.bar.classList.contains("off")) post("fan", JSON.stringify({ action: "floor", value: +p.slider.value }));
+      }, 700);
+    });
+    c.appendChild(el("div", "sub", "The slider is a floor: the fan still speeds up when it is hot."));
+    p.note = el("div", "sub soon");
+    c.appendChild(p.note);
+    hwCtl = c;
+    hwParts = p;
+  }
+  function updateFanControls(fs) {
+    if (!fs || !hwParts) return;
+    var p = hwParts;
+    Object.keys(p.presets).forEach(function (n) { p.presets[n].classList.toggle("on", fs.preset === n); });
+    p.bar.classList.toggle("off", !fs.helper);
+    p.curve.textContent = (fs.preset === "custom" ? "custom curve: " : fs.preset + ": ") +
+      "minimum below " + fs.low_temp + "°C, ramps up from " + fs.high_temp + "°C, full speed at " + fs.max_temp + "°C";
+    if (!hwDrag) {
+      p.slider.min = fs.floor_min; p.slider.max = fs.floor_max; p.slider.step = fs.floor_step;
+      p.slider.value = fs.floor;
+      p.val.textContent = fs.floor + " rpm";
+    }
+    p.note.textContent = fs.helper ? "" : "controls off: run ./install-fan-helper.sh once (asks for your password)";
+  }
+
+  function renderSpecs(root, sp) {
+    if (!sp || !sp.cpu) return;
+    root.appendChild(section("specs", sp.model || undefined));
+    var lines = [["cpu", sp.cpu + (sp.cores ? " · " + sp.cores + " cores / " + sp.threads + " threads" : "")],
+                 ["memory", sp.ram_gb ? sp.ram_gb + " GB" : ""], ["graphics", sp.gpu],
+                 ["storage", (sp.disks || []).map(function (d) { return (d.model || d.name) + " " + d.gb + " GB" + (d.ssd ? " SSD" : ""); }).join(" · ")],
+                 ["system", [sp.os, sp.kernel].filter(Boolean).join(" · ")]];
+    lines.forEach(function (l) { if (l[1]) root.appendChild(el("div", "sub wrap", l[0] + ": " + l[1])); });
+  }
+
+  function renderHardware(root, hw) {
+    var s = lastSample || (hw && hw.sample) || null;
+    var a = el("div"), b = el("div");
+    a.id = "hwa"; b.id = "hwb";
+    if (!hwCtl) buildFanControls();
+    root.appendChild(a);
+    root.appendChild(hwCtl);
+    root.appendChild(b);
+    if (s) { fillFans(a, s); fillRest(b, s); updateFanControls(s.fan_settings); }
+    else a.appendChild(el("div", "empty", "reading sensors…"));
+    renderSpecs(root, hw && hw.specs);
+  }
+
+  // dashboard.py calls this with each fresh reading while the hardware tab is open.
+  function hwUpdate(s) {
+    lastSample = s;
+    if (view !== "hw") return;
+    var a = document.getElementById("hwa"), b = document.getElementById("hwb");
+    if (a && b) { fillFans(a, s); fillRest(b, s); updateFanControls(s.fan_settings); }
+    else if (lastData) render(lastData);
+  }
+
   // ------------------------------------------------------------------- tabs
   var view = "list";
   try { view = localStorage.getItem("view") || "list"; } catch (e) {}
@@ -708,12 +883,14 @@ python3 collect.py --once           raw data</pre>
     t.addEventListener("click", function () {
       view = t.getAttribute("data-view");
       try { localStorage.setItem("view", view); } catch (e) {}
+      post("view", view);   // the hardware tab's fast refresh runs only while it is showing
       setTabs();
       document.getElementById("root").scrollTop = 0;
       redraw();
     });
   });
   setTabs();
+  setTimeout(function () { post("view", view); }, 800);
   document.getElementById("revtab").addEventListener("click", function () {
     var r = lastData && lastData.reviews;
     if (r && r.dir) openPath(r.dir);
@@ -743,6 +920,8 @@ python3 collect.py --once           raw data</pre>
     var holder = el("div");
     if (view === "cal") {
       renderCalendar(holder, data.calendar || {});
+    } else if (view === "hw") {
+      renderHardware(holder, data.hw || {});
     } else if (view === "help") {
       renderHelp(holder, data.paths || {});
     } else {

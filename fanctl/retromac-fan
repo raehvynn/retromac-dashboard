@@ -1,0 +1,139 @@
+#!/usr/bin/python3 -I
+"""retromac-fan: change mbpfan's fan curve from the dashboard. Runs as root via pkexec.
+
+  retromac-fan preset cool|balanced|quiet|max   set mbpfan's three temperature thresholds
+  retromac-fan floor <rpm>                      set the lowest speed mbpfan may run (min_fan1_speed)
+  retromac-fan status                           print the active settings
+
+Safety, by design:
+  * It never sets a fan speed itself. mbpfan stays in charge, so it still ramps the
+    fan up when the machine gets hot. This script only edits /etc/mbpfan.conf.
+  * Only fixed preset names or one clamped number are accepted. No other input is used.
+  * max_temp (where the fan goes to full speed) can never be above 80 C, and the
+    fan's top speed is never limited (max_fan1_speed is left alone).
+  * The floor is clamped to the fan's own min/max from the SMC driver, in steps of 200.
+  * The old config is kept once as /etc/mbpfan.conf.retromac-orig and restored if
+    mbpfan fails to restart.
+
+Installed by install-fan-helper.sh into /usr/local/sbin, owned by root. It is a
+standalone copy on purpose: root must never run code from a user-writable folder.
+"""
+import os
+import re
+import subprocess
+import sys
+
+CONF = "/etc/mbpfan.conf"
+BACKUP = CONF + ".retromac-orig"
+SMC = "/sys/devices/platform/applesmc.768"
+INIT = "/etc/init.d/mbpfan"
+
+# Keep in step with hardware.PRESETS (tests/test_hardware.py checks it).
+PRESETS = {
+    "cool":     {"low_temp": 45, "high_temp": 50, "max_temp": 70},
+    "balanced": {"low_temp": 55, "high_temp": 58, "max_temp": 78},
+    "quiet":    {"low_temp": 60, "high_temp": 66, "max_temp": 80},
+    "max":      {"low_temp": 35, "high_temp": 36, "max_temp": 37},
+}
+MAX_TEMP_CEILING = 80
+STEP = 200
+
+
+def fan_limits():
+    def num(name, default):
+        try:
+            with open("%s/fan1_%s" % (SMC, name)) as f:
+                return int(f.read().strip())
+        except (OSError, ValueError):
+            return default
+    return num("min", 2000), num("max", 6200)
+
+
+def set_keys(text, updates, remove=()):
+    """Replace (or add) active `key = value` lines, keeping each line's trailing comment."""
+    lines = text.splitlines()
+    for key, val in updates.items():
+        pat = re.compile(r"^(\s*)%s(\s*=\s*)\d+(.*)$" % re.escape(key))
+        hit = False
+        for i, ln in enumerate(lines):
+            m = pat.match(ln)
+            if m:
+                lines[i] = "%s%s%s%d%s" % (m.group(1), key, m.group(2), val, m.group(3))
+                hit = True
+        if not hit:
+            at = next((i + 1 for i, ln in reversed(list(enumerate(lines)))
+                       if re.match(r"^\s*(low_temp|high_temp|max_temp|polling_interval)\s*=", ln)), len(lines))
+            lines.insert(at, "%s = %d" % (key, val))
+    for key in remove:
+        lines = [ln for ln in lines if not re.match(r"^\s*%s\s*=" % re.escape(key), ln)]
+    return "\n".join(lines) + "\n"
+
+
+def values(text):
+    return {m.group(1): int(m.group(2))
+            for m in (re.match(r"^\s*([a-z_0-9]+)\s*=\s*(\d+)", ln) for ln in text.splitlines()) if m}
+
+
+def check(text):
+    v = values(text)
+    low, high, mx = v.get("low_temp"), v.get("high_temp"), v.get("max_temp")
+    if None in (low, high, mx) or not (30 <= low < high < mx <= MAX_TEMP_CEILING):
+        raise ValueError("refusing: temperatures must satisfy 30 <= low < high < max <= %d" % MAX_TEMP_CEILING)
+    lo, hi = fan_limits()
+    floor = v.get("min_fan1_speed", lo)
+    if not lo <= floor <= hi:
+        raise ValueError("refusing: minimum fan speed outside %d-%d" % (lo, hi))
+    if "max_fan1_speed" in v and v["max_fan1_speed"] < hi:
+        raise ValueError("refusing: max_fan1_speed would limit the fan's top speed")
+
+
+def write_and_restart(new_text):
+    check(new_text)
+    with open(CONF, encoding="utf-8") as f:
+        old = f.read()
+    if not os.path.exists(BACKUP):
+        with open(BACKUP, "w", encoding="utf-8") as f:
+            f.write(old)
+    if new_text == old:
+        return "no change"
+    tmp = CONF + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(new_text)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, CONF)
+    r = subprocess.run([INIT, "restart"], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        with open(CONF, "w", encoding="utf-8") as f:
+            f.write(old)
+        subprocess.run([INIT, "restart"], capture_output=True, timeout=30)
+        raise RuntimeError("mbpfan failed to restart; old settings restored")
+    return "ok"
+
+
+def main(argv):
+    if os.geteuid() != 0:
+        raise PermissionError("must run as root (use pkexec)")
+    with open(CONF, encoding="utf-8") as f:
+        text = f.read()
+    if len(argv) == 2 and argv[0] == "preset" and argv[1] in PRESETS:
+        return write_and_restart(set_keys(text, PRESETS[argv[1]]))
+    if len(argv) == 2 and argv[0] == "floor" and re.fullmatch(r"\d{4}", argv[1]):
+        lo, hi = fan_limits()
+        rpm = min(hi, max(lo, int(argv[1])))
+        rpm = lo + round((rpm - lo) / STEP) * STEP
+        rpm = min(hi, rpm)
+        if rpm <= lo:
+            return write_and_restart(set_keys(text, {}, remove=("min_fan1_speed",)))
+        return write_and_restart(set_keys(text, {"min_fan1_speed": rpm}))
+    if argv == ["status"]:
+        v = values(text)
+        return " ".join("%s=%s" % (k, v[k]) for k in sorted(v))
+    raise ValueError("usage: retromac-fan preset cool|balanced|quiet|max | floor <rpm> | status")
+
+
+if __name__ == "__main__":
+    try:
+        print(main(sys.argv[1:]))
+    except Exception as e:  # one line for the dashboard's toast
+        print("error: %s" % e)
+        sys.exit(1)

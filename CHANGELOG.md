@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Hardware tab**: live temperatures (Apple SMC + coretemp, junk sensors hidden), fan speed, CPU, memory,
+  swap, disk, battery/power, sparkline history and one-time specs. Read straight from `/sys` and `/proc`
+  (no root, no `sensors`). It refreshes every few seconds (`DASH_HW_SECONDS`, default 4) only while the tab is
+  showing; leaving the tab stops it. Specs never include hostname, serials or network IDs.
+- **Fan control** (needs mbpfan, one-time `./install-fan-helper.sh`): presets cool / balanced / quiet / max move
+  mbpfan's temperature thresholds, and a **minimum fan speed** slider sets the lowest speed it may run. mbpfan
+  stays in charge, so the fan still ramps up when it is hot: nothing can cap the top speed, and full speed
+  is always reached by 80 C. A small root helper (`fanctl/retromac-fan`, installed to `/usr/local/sbin`) does the
+  writing: it accepts only fixed preset names or one clamped number, keeps a backup of the original
+  `mbpfan.conf` and restores it if mbpfan fails to restart. `./install-fan-helper.sh --remove` undoes it.
+- Tests in `tests/test_hardware.py` (fake sysfs tree, helper clamping, tables kept in step).
+
 ## v1.1.0 — Mark I.1: Meds & Refills (2026-12)
 
 - Optional Meds pane (`DASH_HEALTH`, default `~/projects/health`): `meds.csv` (last fill, days supply,

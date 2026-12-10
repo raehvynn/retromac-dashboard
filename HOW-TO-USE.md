@@ -214,6 +214,30 @@ Keep that folder out of git: it is private.
 - Medication prompts you type to Claude are dropped before sync and weekly reviews, so health
   details are not handed to `claude -p`.
 
+## Hardware tab
+
+Live readout of the machine: temperatures (CPU cores, memory, chipset, battery, case), fan speed, CPU,
+memory, swap, disk, battery and power, a short history as text sparklines, and the specs. It reads
+`/sys` and `/proc` directly, needs no root, and refreshes every few seconds only while the tab is
+showing (`DASH_HW_SECONDS`, default 4). Leave the tab and it stops.
+
+Red means 85 C or more, amber 70 C or more. A fan stuck at full speed with the CPU hot is a cooling
+problem (dust, old thermal paste), not something a setting fixes.
+
+**Fan control** works on Apple laptops running `mbpfan`. Run `./install-fan-helper.sh` once (one password
+prompt) to turn it on; `--remove` undoes it.
+
+- **Presets** `cool`, `balanced`, `quiet`, `max` move mbpfan's three temperature thresholds. `balanced` is
+  mbpfan's usual setting.
+- **Min speed** slider sets the *lowest* speed mbpfan may run. It is a floor: mbpfan still raises the fan when
+  it is hot, and nothing here can cap the top speed.
+- Safety is enforced by the root helper, not the window: full speed is always reached by 80 C, only fixed
+  preset names or one clamped number are accepted, and the original `/etc/mbpfan.conf` is kept as
+  `/etc/mbpfan.conf.retromac-orig` and restored if mbpfan fails to restart.
+- Without the helper the tab still works; the fan controls show as off.
+- The helper installs a polkit rule so *you, at your own desktop* can run only that helper without a
+  password. Read `fanctl/retromac-fan` and `fanctl/org.retromac.fan.policy` first.
+
 ## Help tab
 
 Click **help** under the title bar for a one-screen version of this guide: how it

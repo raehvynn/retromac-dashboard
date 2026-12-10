@@ -17,6 +17,8 @@ no animation, software rendering, refreshes once a minute.
 - **Accounts**: balances you type into `accounts.csv` (no bank logins). Click the header to hide the numbers
 - **Bills** due in the next 30 days, from `subscriptions.csv` and the XFCE Orage calendar
 - **Calendar tab**: month grid with bills, reminders, due tasks (`@12-16`), ticked items and commits
+- **Hardware tab**: live temperatures, fan speed, CPU, memory, disk and battery. On Apple laptops with
+  `mbpfan` it also has fan presets and a minimum-speed slider (one-time `./install-fan-helper.sh`)
 - **Help tab**: the one-screen version of the guide
 
 Optional, if you use [Claude Code](https://claude.com/claude-code) (all off by default):
