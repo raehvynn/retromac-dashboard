@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.2.0 — Mark I.2: Hardware & Fan Control (2026-12)
 
 - **Hardware tab**: live temperatures (Apple SMC + coretemp, junk sensors hidden), fan speed, CPU, memory,
   swap, disk, battery/power, sparkline history and one-time specs. Read straight from `/sys` and `/proc`
