@@ -28,4 +28,7 @@ sleep "${DASH_DELAY:-20}"
 PY=/usr/bin/python3
 [ -x "$PY" ] || PY=python3
 
+# keep the previous run's log: it is the evidence if the window froze or crashed
+[ -f "$LOG" ] && mv -f "$LOG" "$LOG.prev"
+
 exec "$PY" -I "$HERE/dashboard.py" "$@" >"$LOG" 2>&1

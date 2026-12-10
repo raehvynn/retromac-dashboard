@@ -1,4 +1,14 @@
-# Changelog
+## Unreleased
+
+- **Frozen-window watchdog** (`watchdog.py`): the window runs WebKit, and in rare cases WebKit wedges (one of its
+  threads spins at ~100% CPU and the window stops answering, even to `kill`). A heartbeat from the GTK main loop
+  is checked by a plain thread; if it stops for `DASH_HANG_SECONDS` (default 60, minimum 20, 0 = off) the
+  dashboard kills WebKit's helper processes, exits and relaunches itself. Before restarting it logs which
+  thread was spinning. `launch.sh` now keeps the previous run's log as `retromac-todolist-dashboard.log.prev`,
+  and fan and tab changes leave one-line breadcrumbs in the log.
+- Known issue: the freeze was seen twice on one machine after using the fan controls; heavy-push, message and
+  repaint stress tests could not reproduce it, so the root cause is not found yet. The watchdog makes it
+  self-healing; if you see `watchdog:` lines in the log, they are the evidence.
 
 ## v1.2.0 — Mark I.2: Hardware & Fan Control (2026-12)
 

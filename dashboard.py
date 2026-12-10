@@ -48,6 +48,7 @@ import meds  # noqa: E402
 import reasons  # noqa: E402
 import sync  # noqa: E402
 import taskedit  # noqa: E402
+import watchdog  # noqa: E402
 import weekly  # noqa: E402
 
 HOME = os.path.expanduser("~")
@@ -265,6 +266,7 @@ class Dashboard:
         except Exception:
             return
         self.hw_live = (view == "hw")
+        watchdog.log("view: " + view[:12])
         if self.hw_live:
             self.hw_poll()
             if not self.hw_timer:
@@ -312,6 +314,7 @@ class Dashboard:
         except Exception as e:
             self._js("toast(%s)" % json.dumps("not saved: " + str(e)[:80]))
             return
+        watchdog.log("fan request: " + " ".join(args))
         if not os.path.exists(hardware.HELPER):
             self._js("toast(%s)" % json.dumps("fan helper not installed: run ./install-fan-helper.sh"))
             return
@@ -324,6 +327,7 @@ class Dashboard:
             note = ("fan: " + out) if r.returncode == 0 else ("fan not changed: " + out)
         except (OSError, subprocess.SubprocessError) as e:
             note = "fan not changed: " + str(e)[:60]
+        watchdog.log("fan result: " + note)
         GLib.idle_add(self._fan_done, note)
 
     def _fan_done(self, note):
@@ -499,6 +503,10 @@ def main():
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, lambda: (app.refresh(), True)[1])
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (Gtk.main_quit(), False)[1])
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (Gtk.main_quit(), False)[1])
+    # If WebKit wedges and the window stops answering, restart instead of staying frozen.
+    dog = watchdog.Watchdog(watchdog.limit_from(config.get("DASH_HANG_SECONDS", "60")))
+    GLib.timeout_add_seconds(5, dog.on_beat)
+    dog.start()
     Gtk.main()
 
 

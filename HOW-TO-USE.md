@@ -336,6 +336,7 @@ panel bottom-right, out of the way of desktop widgets like conky.
 |-----------------------------------|----------|
 | Task doesn't appear               | Check the format above (heading above it? `- [ ]` exact?), then refresh with `kill -USR1 ...` |
 | Dashboard isn't there after login | `./install-autostart.sh --status`. Then read `~/.cache/retromac-todolist-dashboard.log` to see what happened on the last start. |
+| Window frozen / not answering     | It restarts itself after about a minute (`DASH_HANG_SECONDS`, 0 = off). The log (`~/.cache/retromac-todolist-dashboard.log`, previous run in `.log.prev`) has `watchdog:` lines saying which thread was stuck. Normal `kill` does not work on a frozen window: use `kill -9`. |
 | Want to see the raw data          | `python3 collect.py --once \| python3 -m json.tool` (from the dashboard folder) |
 | Computer running hot              | The dashboard is built to be light (about 0-1% CPU, no animation). If you suspect it, close it with the `kill` command above and see if temps drop. |
 
