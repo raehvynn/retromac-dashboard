@@ -10,6 +10,11 @@ Shipped and public: tasks, repos, bills, accounts, calendar, weekly reviews, opt
 the optional **Meds pane** (v1.1.0), the **Hardware tab + fan control** (v1.2.0), and the **frozen-window
 watchdog**, all-tab screenshots and the developer setup (v1.2.1), and the **fix for the freeze** (v1.2.2).
 
+**NOT YET PUBLIC:** v1.2.2 (commit `3783cb6`) is committed locally, one commit ahead of `origin/main`. The public
+v1.2.0 and v1.2.1 releases still contain the SIGUSR1 freeze. **Next step:** with the owner's explicit yes, run
+the release checklist from step 5 (fast-forward push, `gh release create v1.2.2`, verify author emails).
+Optional afterwards: a Dev update entry for Mark I.2.1 / I.2.2 on the deadlevel-site card.
+
 Everything is committed on `main`. Tests: `python3 -m unittest discover tests` (51 at the time of writing).
 
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
