@@ -1,0 +1,32 @@
+# Dev log
+
+Newest first. Release notes with the details live on the GitHub releases page and in `CHANGELOG.md`.
+
+## 2026-12-09: Mark I.2.1 (v1.2.1), a self-healing window
+The window froze twice (WebKit thread spinning, main loop dead, `SIGTERM` ignored). Stress tests could not
+reproduce it, so instead of guessing at the cause the dashboard got a watchdog that restarts it and logs the
+spinning thread (`watchdog.py`). Also: screenshots of every tab built from fake data
+(`tools/screenshots/`), README refresh, wrapped long lines in the Hardware and Meds panes, and this
+developer setup (`HANDOFF.md`, `.vscode/`, `tools/`).
+
+## 2026-12-09: Mark I.2 (v1.2.0), Hardware & Fan Control
+New Hardware tab: temperatures, fan speed, CPU, memory, disk, battery, sparklines, specs, read straight
+from `/sys` and `/proc` and refreshed only while the tab is showing. Fan presets and a minimum-speed slider
+through a small root helper; the slider is a floor so mbpfan keeps the safety logic. Decided against a
+manual RPM slider: it would take over from mbpfan on a machine that runs hot.
+
+## 2026-12-09: Mark I.1 (v1.1.0), Meds & Refills
+Optional Meds pane: next due date, earliest fill, trip-aware target, one-click "request sooner" message built
+only from facts you entered, and a task. Data lives outside the repo. Lesson: a web squash-merge put the
+owner's private email on public history; fixed by rewriting `main`, and the rule is now to fast-forward.
+
+## 2026-12-08: optional extra panes
+`DASH_PANES/*.pane.json`: data-only panes written by your own scripts (no code is loaded from them).
+
+## 2026-12-06: Mark I (v1.0.0, v1.0.1), public release
+First public release, started as a fresh single commit because the earlier private history named personal
+accounts and apps (it is kept privately as an archive). MIT licensed. Configurable paths and title.
+
+## 2026-11-28 to 11-30: the private build
+Terminal-style corner window on a 2012 MacBook Pro (GTK 3 + WebKit2, XFCE autostart): tasks from one markdown
+file, repos, bills, accounts, click to tick/delete, optional Claude sync, calendar tab, weekly reviews, help tab.

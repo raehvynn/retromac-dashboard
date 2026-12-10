@@ -1,4 +1,6 @@
-## Unreleased
+# Changelog
+
+## v1.2.1 — Mark I.2.1: Self-Healing Window (2026-12)
 
 - **Frozen-window watchdog** (`watchdog.py`): the window runs WebKit, and in rare cases WebKit wedges (one of its
   threads spins at ~100% CPU and the window stops answering, even to `kill`). A heartbeat from the GTK main loop
@@ -6,6 +8,13 @@
   dashboard kills WebKit's helper processes, exits and relaunches itself. Before restarting it logs which
   thread was spinning. `launch.sh` now keeps the previous run's log as `retromac-todolist-dashboard.log.prev`,
   and fan and tab changes leave one-line breadcrumbs in the log.
+- Screenshots of **every tab** (list, calendar, hardware, help) in the README, rebuilt from a fake dataset by
+  `tools/screenshots/make-screenshots.sh` (it refuses to save a shot that shows a home path). README refreshed
+  for the Meds pane, hardware tab, fan control, new settings and a Developing section.
+- Long notes in the Hardware and Meds panes now wrap instead of being cut off with an ellipsis.
+- Developer setup: `HANDOFF.md` (state, open issue, decisions, release checklist, pitfalls), `docs/DEVLOG.md`,
+  `.vscode/` (interpreter, test discovery, tasks), `.editorconfig`, `tools/restart-dashboard.sh` (safe restart,
+  handles a frozen window) and `tools/diagnostics/` (WebKit stress harness, freeze monitor).
 - Known issue: the freeze was seen twice on one machine after using the fan controls; heavy-push, message and
   repaint stress tests could not reproduce it, so the root cause is not found yet. The watchdog makes it
   self-healing; if you see `watchdog:` lines in the log, they are the evidence.

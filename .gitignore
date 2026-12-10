@@ -8,3 +8,6 @@ sync-log.md
 .tasks.*
 .claude/
 !docs/*.png
+
+# personal VS Code workspace files (they may point at private folders)
+*.code-workspace

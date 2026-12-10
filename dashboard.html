@@ -498,7 +498,7 @@ python3 collect.py --once           raw data</pre>
         note = "trip " + mdOf(x.trip.leave) + " to " + mdOf(x.trip.return) + ": fill by " + mdOf(x.target) +
                (x.needs_ok ? " (earlier than allowed, needs prescriber OK)" : "");
       } else if (!note && x.holiday) { note = "near " + x.holiday + ", plan ahead"; }
-      if (note) root.appendChild(el("div", "sub " + cls, note));
+      if (note) root.appendChild(el("div", "sub wrap " + cls, note));
       var bar = el("div", "btns");
       if (x.can_request) {
         var rq = el("span", "btn", "[request sooner]");
@@ -800,7 +800,7 @@ python3 collect.py --once           raw data</pre>
       p.presets[name] = b;
     });
     c.appendChild(p.bar);
-    p.curve = el("div", "sub");
+    p.curve = el("div", "sub wrap");
     c.appendChild(p.curve);
     var row = el("div", "row hwslider");
     row.appendChild(el("span", "rname", "min speed"));
@@ -818,8 +818,8 @@ python3 collect.py --once           raw data</pre>
         if (!p.bar.classList.contains("off")) post("fan", JSON.stringify({ action: "floor", value: +p.slider.value }));
       }, 700);
     });
-    c.appendChild(el("div", "sub", "The slider is a floor: the fan still speeds up when it is hot."));
-    p.note = el("div", "sub soon");
+    c.appendChild(el("div", "sub wrap", "The slider is a floor: the fan still speeds up when it is hot."));
+    p.note = el("div", "sub wrap soon");
     c.appendChild(p.note);
     hwCtl = c;
     hwParts = p;

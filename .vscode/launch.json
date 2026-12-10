@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "collect.py --once", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/collect.py",
+      "args": ["--once"], "python": "/usr/bin/python3", "console": "integratedTerminal" },
+    { "name": "dashboard.py (watchdog off)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/dashboard.py",
+      "python": "/usr/bin/python3", "console": "integratedTerminal", "env": { "DASH_HANG_SECONDS": "0" } },
+    { "name": "Current test file", "type": "debugpy", "request": "launch", "module": "unittest",
+      "args": ["${file}"], "python": "/usr/bin/python3", "console": "integratedTerminal" }
+  ]
+}

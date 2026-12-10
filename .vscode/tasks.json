@@ -1,0 +1,17 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Run tests", "type": "shell", "command": "/usr/bin/python3 -m unittest discover tests",
+      "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] },
+    { "label": "Restart dashboard", "type": "shell", "command": "tools/restart-dashboard.sh", "problemMatcher": [] },
+    { "label": "Show collected data (collect.py --once)", "type": "shell",
+      "command": "/usr/bin/python3 collect.py --once | python3 -m json.tool | less", "problemMatcher": [] },
+    { "label": "Rebuild screenshots (fake data)", "type": "shell", "command": "tools/screenshots/make-screenshots.sh",
+      "problemMatcher": [] },
+    { "label": "Fan helper: show active settings", "type": "shell",
+      "command": "pkexec /usr/local/sbin/retromac-fan status", "problemMatcher": [] },
+    { "label": "Fan helper: install", "type": "shell", "command": "./install-fan-helper.sh", "problemMatcher": [] },
+    { "label": "Check the log of the last start", "type": "shell",
+      "command": "tail -n 40 ~/.cache/retromac-todolist-dashboard.log; echo ---; tail -n 20 ~/.cache/retromac-todolist-dashboard.log.prev", "problemMatcher": [] }
+  ]
+}

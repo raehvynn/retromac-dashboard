@@ -6,6 +6,18 @@ the overall scope of everything in flight. Writes only `tasks.md` (clicks + sync
 its side files (`tasks-trash.md`, `sync-log.md`) and the weekly reviews
 in `~/documents/weekly-reviews` (weekly.py).
 
+## Picking the project up
+
+- Open this folder in VS Code (`code .`). `.vscode/` has the Python interpreter, test discovery, and
+  tasks (run tests, restart the dashboard, rebuild screenshots, fan-helper status).
+- **Read `HANDOFF.md` first**: current state, the open freeze issue, decisions and why, the release
+  checklist, pitfalls. Update it at the end of every session. `docs/DEVLOG.md` is the history.
+- Context lives in the repo (`HANDOFF.md`, `docs/DEVLOG.md`, `CHANGELOG.md`, this file). A coding agent's
+  own private memory (e.g. Claude Code's `~/.claude/memory`) holds personal and machine-specific notes:
+  never copy those into this public repo.
+- Developer tools: `tools/` (see `tools/README.md`): safe restart, screenshot generator (fake data),
+  WebKit freeze diagnostics.
+
 ## Files
 
 | File                    | Job |
@@ -20,6 +32,8 @@ in `~/documents/weekly-reviews` (weekly.py).
 | `meds.py`               | Optional Meds pane (`DASH_HEALTH`: `meds.csv`, `trips.csv`). Date math (due, earliest fill, trip-adjusted target), calendar entries, `mark_filled()`, `is_private()` (sync/weekly drop medication prompts). Data is private: never in the repo, never in memory files or Claude prompts. |
 | `reasons.py`            | Drafts the early-refill message from facts on file (trip or holiday) with rotating wording. Returns None with no facts: never invents a reason. Stdlib only. |
 | `watchdog.py`           | Frozen-window self-heal. A GLib timeout beats from the main loop; a thread notices when the beats stop (`DASH_HANG_SECONDS`, default 60, 0 = off), logs which thread was spinning, kills WebKit's helper processes, exits and relaunches via `launch.sh`. Stdlib only. Never `pkill -f` with text that is in your own command line. |
+| `HANDOFF.md`, `docs/DEVLOG.md` | Project memory kept in the repo: current state, open issues, decisions, release checklist, pitfalls (HANDOFF); dated history (DEVLOG). Keep both current. |
+| `tools/`, `.vscode/`, `.editorconfig` | Developer setup: restart script, fake-data screenshot generator, freeze diagnostics; VS Code settings/tasks/launch. `*.code-workspace` files are git-ignored (personal). |
 | `hardware.py`           | Hardware tab data: reads `/sys` (applesmc, coretemp, power_supply) and `/proc` directly, read-only, no root. `sample()` = one live reading (+ text-sparkline history), `specs()` = static facts with no hostname/serial/MAC, `PRESETS` mirrors the helper's table (a test keeps them equal). |
 | `fanctl/`, `install-fan-helper.sh` | Root fan helper `retromac-fan` (installed to `/usr/local/sbin`, polkit rule `org.retromac.fan.policy`). Standalone on purpose: root never runs code from this user-writable folder. Only fixed preset names or one clamped RPM; edits `/etc/mbpfan.conf` (mbpfan stays in charge); `max_temp` ceiling 80 C; never caps `max_fan1_speed`; backs up + restores on failed restart. Don't widen what it accepts. |
 | `billmemory.py`         | Optional (`DASH_BILL_MEMORY=1`): keeps `<memory>/upcoming-bills.md` + a MEMORY.md pointer so Claude can remind about bills. Name, amount, due date, autopay only: never account, notes, files or balances. Called after each refresh, rewrites only on change; turning it off removes the note. |
