@@ -12,7 +12,7 @@ data.hw = { specs: data.hw.specs, sample };
 const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
 const page = await browser.newPage({ viewport: { width: 460, height: 980 } });
 await page.goto('file://' + html);
-const shots = [['list', 'screenshot'], ['cal', 'screenshot-calendar'], ['hw', 'screenshot-hardware'], ['help', 'screenshot-help']];
+const shots = [['list', 'screenshot'], ['cal', 'screenshot-calendar'], ['hw', 'screenshot-hardware'], ['ai', 'screenshot-ai'], ['help', 'screenshot-help']];
 let leaked = false;
 for (const [view, name] of shots) {
   await page.evaluate(({ view, data, sample }) => { window.lastSample = sample; window.view = view; setTabs(); render(data); document.getElementById('root').scrollTop = 0; }, { view, data, sample });

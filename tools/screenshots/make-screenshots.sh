@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild docs/screenshot*.png (list, calendar, hardware, help) from FAKE demo data.
+# Rebuild docs/screenshot*.png (list, calendar, hardware, ai, help) from FAKE demo data.
 #   PLAYWRIGHT_NODE_MODULES=/path/to/node_modules CHROME_PATH=/path/to/chrome tools/screenshots/make-screenshots.sh
 # The hardware tab shows this machine's real sensor readings (no hostname, serial or network IDs).
 # For a calm-looking shot, run it when the machine is idle.
@@ -13,7 +13,7 @@ python3 "$HERE/mkdemo.py" "$TMP"
 # collect with the demo folders only; a throwaway HOME hides your real config.env
 env HOME="$TMP/home" DASH_TASKS="$TMP/tasks.md" DASH_PROJECTS="$TMP/projects" DASH_MONEY="$TMP/money" \
     DASH_MEMORY_DIR="$TMP/memory" DASH_HEALTH="$TMP/health" DASH_ORAGE="$TMP/none.ics" \
-    DASH_REVIEWS="$TMP/none" DASH_TRANSCRIPTS="$TMP/none" \
+    DASH_REVIEWS="$TMP/none" DASH_TRANSCRIPTS="$TMP/transcripts" \
     /usr/bin/python3 "$ROOT/collect.py" > "$TMP/data.json"
 
 # a live hardware sample with some history for the sparklines, shown with the stock fan curve

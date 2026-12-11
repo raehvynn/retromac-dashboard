@@ -4,23 +4,15 @@ Read this first when you (or a coding agent) pick the project up. `AGENTS.md` sa
 what the rules are; this file says **what state it is in and what to do next**. Update it at the end of
 every working session. The history of how it got here is in `docs/DEVLOG.md`.
 
-## State (v1.2.2, "Mark I.2.2")
+## State (v1.3.0, "Mark I.3: AI Usage")
 
 Shipped and public: tasks, repos, bills, accounts, calendar, weekly reviews, optional Claude sync (Mark I),
 the optional **Meds pane** (v1.1.0), the **Hardware tab + fan control** (v1.2.0), and the **frozen-window
-watchdog**, all-tab screenshots and the developer setup (v1.2.1), and the **fix for the freeze** (v1.2.2).
+watchdog**, all-tab screenshots and the developer setup (v1.2.1), the **fix for the freeze** (v1.2.2), and the
+**AI tab** (v1.3.0: Claude plan left from Claude Code's status line, token use by model, AI plan costs) with the
+scripted release flow (`RELEASING.md`, `tools/release.sh`).
 
-**v1.2.2 is public** (pushed and released 2026-12-09). Optional next: a Dev update entry for Mark I.2.1 / I.2.2
-on the deadlevel-site card.
-
-Everything is committed on `main`. Tests: `python3 -m unittest discover tests` (51 at the time of writing).
-
-## In progress: AI tab (2026-12-11, committed locally, not pushed)
-
-New `ai` tab (`aiusage.py`, `tests/test_aiusage.py`, 59 tests pass): plan limits left from Claude Code's
-status line, token totals by day/model from the session logs, AI plan costs from `subscriptions.csv`
-(category `ai`). Installed on the reference machine with `aiusage.py --install`. Next: a
-fake-data AI block for `tools/screenshots`, then release as v1.3.0 with the owner's OK.
+v1.3.0 is being released 2026-12-11. Tests: `python3 -m unittest discover tests` (59 at the time of writing).
 
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
 
@@ -60,15 +52,8 @@ fake-data AI block for `tools/screenshots`, then release as v1.3.0 with the owne
 
 ## Release checklist
 
-1. `python3 -m unittest discover tests`, and run the window (`tools/restart-dashboard.sh`).
-2. Scan the diff for anything private: names, accounts, medication, trips, personal paths, email addresses.
-3. Update `CHANGELOG.md` (dated heading `## vX.Y.Z — Mark I.N: <name>`), `README.md`, this file and
-   `docs/DEVLOG.md`. Rebuild screenshots if the UI changed (`tools/screenshots/make-screenshots.sh`).
-4. Check the repo's git email is the no-reply address (`git config user.email`).
-5. With the owner's OK: `PUBLIC_PUSH_OK=1 git push origin HEAD:main` (a fast-forward; the pre-push hook
-   refuses without the variable).
-6. `gh release create vX.Y.Z --target main --title "RetroMac Dashboard — Mark I.N (vX.Y.Z): <name>" --notes ...`
-7. Verify the public commits: `gh api "repos/<owner>/retromac-dashboard/commits?sha=main&per_page=5" -q '.[].commit.author.email'`.
+Follow [RELEASING.md](RELEASING.md): update the docs, `tools/release.sh check vX.Y.Z`, show the owner what
+goes public and get a clear yes, then `PUBLIC_PUSH_OK=1 tools/release.sh publish vX.Y.Z`.
 
 ## Pitfalls that already cost time
 

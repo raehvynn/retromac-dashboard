@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: AI tab
+## v1.3.0 — Mark I.3: AI Usage (2026-12)
 
 - **New `ai` tab** (`aiusage.py`): how much of your Claude plan is left (5-hour and 7-day limits with reset
   times, saved by Claude Code's status line; `python3 aiusage.py --install` sets it up, `--uninstall` removes
@@ -8,6 +8,9 @@
   model with a 14-day sparkline, and AI plan costs (`subscriptions.csv` rows with category `ai`).
 - The session logs are read incrementally (only new bytes, cached per log folder), and only usage numbers
   are kept, never message text. Local files only: no network, no credentials.
+- Screenshots now include the AI tab (fake data), and the README covers it.
+- **Release flow:** `tools/release.sh check|publish vX.Y.Z` and `RELEASING.md` run every pre-release check
+  (tests, private-data scan, no-reply email, changelog entry, fast-forward only) the same way each time.
 
 ## v1.2.2 — Mark I.2.2: Freeze Fixed (2026-12)
 

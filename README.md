@@ -1,16 +1,17 @@
-# RetroMac Dashboard — Mark I.2
+# RetroMac Dashboard — Mark I.3
 
 An always-on, terminal-style window for the corner of your Linux desktop. It
 starts at login and shows everything you have going on in one place: your task
-list, git repos, bills, account balances, a calendar, and a live view of the machine's temperatures
-and fans.
+list, git repos, bills, account balances, a calendar, a live view of the machine's temperatures
+and fans, and how much of your Claude plan is left.
 
 <table>
 <tr>
-<td align="center"><img src="docs/screenshot.png" width="215" alt="List tab with example data: accounts, meds, bills, tasks, projects"><br><sub><b>list</b></sub></td>
-<td align="center"><img src="docs/screenshot-calendar.png" width="215" alt="Calendar tab: month grid with bills, tasks, refills and commits"><br><sub><b>calendar</b></sub></td>
-<td align="center"><img src="docs/screenshot-hardware.png" width="215" alt="Hardware tab: fans, fan control, temperatures"><br><sub><b>hardware</b></sub></td>
-<td align="center"><img src="docs/screenshot-help.png" width="215" alt="Help tab: the one-screen guide"><br><sub><b>help</b></sub></td>
+<td align="center"><img src="docs/screenshot.png" width="172" alt="List tab with example data: accounts, meds, bills, tasks, projects"><br><sub><b>list</b></sub></td>
+<td align="center"><img src="docs/screenshot-calendar.png" width="172" alt="Calendar tab: month grid with bills, tasks, refills and commits"><br><sub><b>calendar</b></sub></td>
+<td align="center"><img src="docs/screenshot-hardware.png" width="172" alt="Hardware tab: fans, fan control, temperatures"><br><sub><b>hardware</b></sub></td>
+<td align="center"><img src="docs/screenshot-ai.png" width="172" alt="AI tab: Claude plan left, Claude Code token use by model, AI plan costs"><br><sub><b>ai</b></sub></td>
+<td align="center"><img src="docs/screenshot-help.png" width="172" alt="Help tab: the one-screen guide"><br><sub><b>help</b></sub></td>
 </tr>
 </table>
 
@@ -38,6 +39,13 @@ Optional, if you use [Claude Code](https://claude.com/claude-code) (all off by d
 - **⟳ sync**: Claude ticks finished tasks and adds new ones from your recent commits, notes and prompts. It can never drop one of your open items, and every change is logged and backed up
 - **Weekly reviews**: a short written review of each week in `~/documents/weekly-reviews`
 - **Memory pane** and **bill reminders** in Claude Code's memory
+- **AI tab**: how much of your Claude plan is left (the 5-hour and 7-day limits, with reset times), Claude Code
+  tokens for today / 7 / 30 days by model with a 14-day sparkline, and what your AI plans cost per month
+  (rows with category `ai` in `subscriptions.csv`). Turn on the limits once with `python3 aiusage.py --install`:
+  it adds a small status line to Claude Code that saves the numbers (and shows `5h 62% left · 7d 79% left`
+  under your prompt). It never replaces a status line you already have; `--uninstall` removes it. The
+  numbers refresh while a Claude Code session is open. Token counts come from Claude Code's own session logs:
+  only the numbers are read, never the messages, and nothing is sent anywhere
 
 ## Install
 
@@ -82,7 +90,7 @@ environment variable with the same name wins). `config.example.env` lists every 
 | `DASH_PROJECTS` | `~/dev/projects` | Git repos for the Projects pane |
 | `DASH_MONEY` | `~/projects/money` | `subscriptions.csv` + `accounts.csv` (starters in `examples/money/`) |
 | `DASH_MEMORY_DIR` | `~/.claude/memory` | Claude Code memory folder |
-| `DASH_TRANSCRIPTS` | `~/.claude/projects` | Claude Code session logs (read by sync) |
+| `DASH_TRANSCRIPTS` | `~/.claude/projects` | Claude Code session logs (read by sync and the AI tab) |
 | `DASH_ORAGE` | `~/.local/share/orage/orage.ics` | Orage calendar |
 | `DASH_REVIEWS` | `~/documents/weekly-reviews` | Where weekly reviews go |
 | `DASH_TITLE` | `retromac://dashboard` | Text in the top bar |
@@ -105,6 +113,9 @@ before sync and weekly reviews read them. The fan control installs one small roo
 `fanctl/retromac-fan` first): it only accepts fixed presets or a clamped minimum speed, and
 `./install-fan-helper.sh --remove` undoes it.
 
+The AI tab only reads local files: the plan-limit numbers Claude Code hands its status line, and the token
+counts in its session logs. It never reads or keeps message text and uses no credentials.
+
 The one thing that sends data anywhere is the optional Claude features
 (`DASH_CLAUDE=1`). Sync and weekly reviews send your task list, git commit
 subjects, changed Claude memory notes and the prompts you typed into Claude Code
@@ -118,6 +129,7 @@ Open the folder in VS Code (`code .`): `.vscode/` sets up the interpreter, test 
 python3 -m unittest discover tests            # the test suite
 tools/restart-dashboard.sh                    # restart the window (handles a frozen one)
 tools/screenshots/make-screenshots.sh         # rebuild the screenshots from fake data
+tools/release.sh check vX.Y.Z                 # every pre-release check (see RELEASING.md)
 ```
 
 Start with [HANDOFF.md](HANDOFF.md): where the project stands, the open issue, decisions and a release checklist.
@@ -128,6 +140,7 @@ Start with [HANDOFF.md](HANDOFF.md): where the project stands, the open issue, d
 - [AGENTS.md](AGENTS.md): notes for anyone (or any coding agent) working on the code
 - [HANDOFF.md](HANDOFF.md) and [docs/DEVLOG.md](docs/DEVLOG.md): current state and history
 - [SECURITY.md](SECURITY.md): reporting a problem
+- [RELEASING.md](RELEASING.md): the release flow
 - [CHANGELOG.md](CHANGELOG.md)
 
 MIT licensed. See [LICENSE](LICENSE).

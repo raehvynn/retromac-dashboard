@@ -2,6 +2,14 @@
 
 Newest first. Release notes with the details live on the GitHub releases page and in `CHANGELOG.md`.
 
+## 2026-12-11: Mark I.3 (v1.3.0), AI usage
+New `ai` tab. Claude Code already passes the account's rate limits (5-hour and 7-day, percentage used and
+reset time) to a status line command, so `aiusage.py --statusline` saves them and the tab reads the file:
+no credentials, no network. Token totals come from the session logs (several hundred MB on the reference
+machine), read incrementally with a per-folder cache: about 4 s for the first scan, under 0.1 s after.
+Found while testing: a cache shared between log folders kept the old folder's totals, so the cache now
+records its folder. Also added `tools/release.sh` + `RELEASING.md` so every release runs the same checks.
+
 ## 2026-12-09: Mark I.2.2 (v1.2.2), freeze fixed
 Root cause of the frozen window found: the "refresh now" `SIGUSR1` handler collided with JavaScriptCore's
 GC thread-pause signal. Found by bisecting with a bare WebKit window (feed rate, subprocesses, worker thread,

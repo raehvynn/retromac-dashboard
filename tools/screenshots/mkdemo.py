@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a fake demo dataset (repos, tasks, bills, accounts, a made-up medication) for screenshots.
+"""Build a fake demo dataset (repos, tasks, bills, accounts, a made-up medication, AI usage) for screenshots.
 
   mkdemo.py <empty-folder>
 
@@ -96,6 +96,8 @@ Streaming service,15.49,monthly,%d,,Card A,personal,streaming,yes,,,
 Electric,92.10,monthly,%d,,,personal,utilities,no,,,
 Phone plan,45.00,monthly,%d,,Card A,personal,phone,yes,,,
 Internet,60.00,monthly,%d,,Checking,personal,utilities,yes,,,
+AI assistant plan,20.00,monthly,3,,Card A,personal,ai,yes,,,
+Chat assistant,20.00,monthly,17,,Card A,personal,ai,yes,,,
 """ % ((today + dt.timedelta(days=6)).day, (today + dt.timedelta(days=5)).day,
        (today + dt.timedelta(days=20)).day % 28 + 1, (today + dt.timedelta(days=11)).day))
 
@@ -113,4 +115,31 @@ open(os.path.join(D, "health", "trips.csv"), "w").write("""destination,leave,ret
 Beach weekend,%s,%s,demo data
 """ % (iso(5), iso(12)))
 os.makedirs(os.path.join(D, "home"))
+
+# AI tab: a made-up 14 days of Claude Code session logs, a saved plan-limit reading and a status line
+# setting in the throwaway HOME (the numbers are invented; only the shape matches the real files)
+import json, time  # noqa: E402
+tdir = os.path.join(D, "transcripts", "demo-project")
+os.makedirs(tdir)
+with open(os.path.join(tdir, "demo.jsonl"), "w") as f:
+    n = 0
+    for back in range(13, -1, -1):
+        day = dt.datetime.combine(today - dt.timedelta(days=back), dt.time(14, 0)).astimezone(dt.timezone.utc)
+        for model, k in (("claude-opus-5-5", 9), ("claude-sonnet-5-5", 4), ("claude-haiku-5-5", 1)):
+            for i in range(((back * 7 + k * 3) % 11 + 2) * k):
+                n += 1
+                f.write(json.dumps({"type": "assistant", "sessionId": "demo-%d-%d" % (back, i % 3),
+                                    "timestamp": (day + dt.timedelta(minutes=i)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                                    "message": {"id": "msg_demo_%d" % n, "model": model, "usage": {
+                                        "input_tokens": 40, "cache_read_input_tokens": 52000,
+                                        "cache_creation_input_tokens": 1800, "output_tokens": 900 + (n * 37) % 1400}}}) + "\n")
+now = int(time.time())
+os.makedirs(os.path.join(D, "home", ".cache", "retromac-dashboard"))
+json.dump({"as_of": now - 240, "model": "opus 5.5",
+           "five_hour": {"used": 38.0, "left": 62.0, "resets_at": now + 2 * 3600 + 25 * 60},
+           "seven_day": {"used": 21.0, "left": 79.0, "resets_at": now + 4 * 86400 + 3 * 3600}},
+          open(os.path.join(D, "home", ".cache", "retromac-dashboard", "claude-limits.json"), "w"))
+os.makedirs(os.path.join(D, "home", ".claude"))
+json.dump({"statusLine": {"type": "command", "command": "python3 -I aiusage.py --statusline"}},
+          open(os.path.join(D, "home", ".claude", "settings.json"), "w"))
 print("demo data built in", D)
