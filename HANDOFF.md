@@ -12,7 +12,7 @@ watchdog**, all-tab screenshots and the developer setup (v1.2.1), the **fix for 
 **AI tab** (v1.3.0: Claude plan left from Claude Code's status line, token use by model, AI plan costs) with the
 scripted release flow (`RELEASING.md`, `tools/release.sh`).
 
-v1.3.0 is being released 2026-12-11. Tests: `python3 -m unittest discover tests` (59 at the time of writing).
+**v1.3.0 is public** (pushed and released 2026-12-11 with `tools/release.sh`). Optional next: a Dev update entry for Mark I.3 on the deadlevel-site card. Tests: `python3 -m unittest discover tests` (59 at the time of writing).
 
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
 
