@@ -199,7 +199,7 @@
 <body>
 <div class="panel">
   <div class="bar"><span id="title">retromac://dashboard</span><span class="sync" id="sync" title="sync tasks with recent work">⟳ sync</span><span class="clock" id="clock"></span></div>
-  <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="hw">hardware</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
+  <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="hw">hardware</span><span class="tab" data-view="ai">ai</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
   <div class="scroll" id="root"><div class="empty">loading…</div></div>
   <!-- help tab: static text, cloned into the page. data-open="key" makes a name
        clickable (key from data.paths, or "here/<file>" for a file in this folder). -->
@@ -212,6 +212,8 @@
     <div class="hp"><b>reviews</b>: every Monday, last week gets written up in <a data-open="reviews">weekly-reviews</a> (needs <b>--claude on</b>).</div>
 
     <div class="hp"><b>meds</b> (optional) come from meds.csv and trips.csv in your health folder (<b>DASH_HEALTH</b>, see examples/health). <b>request sooner</b> drafts an early-refill message from a trip or holiday you entered, copies it and adds a task. It sends nothing. <b>filled today</b> (click twice) moves the next date.</div>
+
+    <div class="hp"><b>ai</b> tab: how much of your Claude plan is left (the 5-hour and 7-day limits), Claude Code tokens for today, 7 and 30 days by model, and what your AI plans cost (rows with category <b>ai</b> in <a data-open="money">subscriptions.csv</a>). The limits come from Claude Code's status line: run <b>python3 aiusage.py --install</b> once; they refresh whenever a Claude Code session is open. Everything is read from local files.</div>
 
     <div class="hp"><b>hardware</b> tab: live temperatures, fan speed, CPU, memory, disk and battery, refreshed every few seconds while you are on it (and not at all when you are not). <b>Fan control</b> needs a one-time <b>./install-fan-helper.sh</b>: presets (cool / balanced / quiet / max) move mbpfan's thresholds, the slider sets the lowest fan speed. mbpfan still ramps the fan when it is hot, and full speed is always reached by 80 °C.</div>
 
@@ -871,6 +873,67 @@ python3 collect.py --once           raw data</pre>
     else if (lastData) render(lastData);
   }
 
+  // ----------------------------------------------------------------- ai tab
+  // aiusage.py: plan limits saved by Claude Code's status line, token totals from its session logs,
+  // AI plan costs from subscriptions.csv. Plain text, redrawn with the normal refresh.
+  function tok(n) {
+    n = n || 0;
+    if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + "k";
+    return "" + n;
+  }
+  function hm(ts) { var d = new Date(ts * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function resetText(ts) {
+    var s = ts - Date.now() / 1000;
+    if (s <= 0) return "reset";
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), d = new Date(ts * 1000);
+    if (h >= 24) return "resets " + DAYS[d.getDay()] + " " + hm(ts) + " (in " + Math.floor(h / 24) + "d " + (h % 24) + "h)";
+    return "resets in " + (h ? h + "h " : "") + m + "m (" + hm(ts) + ")";
+  }
+  function renderAi(root, ai) {
+    var L = ai.limits || {}, U = ai.usage || {}, C = ai.costs || {};
+    var age = L.as_of ? Date.now() / 1000 - L.as_of : 0;
+    root.appendChild(section("plan left", L.as_of ? (L.model ? L.model + " · " : "") + "as of " + hm(L.as_of) : undefined));
+    var any = false;
+    [["five_hour", "5-hour"], ["seven_day", "7-day"]].forEach(function (k) {
+      var w = L[k[0]];
+      if (!w) return;
+      any = true;
+      hwRow(root, k[1], meter(w.left / 100, 12), Math.round(w.left) + "% left", w.left <= 10 ? "bad" : (w.left <= 25 ? "warn" : "ok"));
+      root.appendChild(el("div", "sub", w.reset_passed ? "window has reset since the last reading" : Math.round(w.used) + "% used · " + (w.resets_at ? resetText(w.resets_at) : "")));
+    });
+    if (!any) {
+      root.appendChild(el("div", "empty", L.installed ? "no limit numbers yet: open Claude Code once" : "not set up"));
+      if (!L.installed) root.appendChild(el("div", "sub wrap", "run python3 aiusage.py --install once (adds a status line to Claude Code)"));
+    } else if (age > 1800) {
+      root.appendChild(el("div", "sub wrap soon", "last reading " + ago(L.as_of) + " ago: updates while a Claude Code session is open"));
+    }
+
+    if (U.error) { root.appendChild(section("claude code")); root.appendChild(el("div", "empty", U.error)); }
+    else if (U.month) {
+      root.appendChild(section("claude code", tok(U.today.out) + " out today"));
+      [["today", U.today], ["7 days", U.week], ["30 days", U.month]].forEach(function (p) {
+        var x = p[1];
+        hwRow(root, p[0], x.sessions + " sess · " + x.msgs + " replies", tok(x.out) + " out");
+        root.appendChild(el("div", "sub", "in " + tok(x.in) + " · cache read " + tok(x.cr) + " · cache write " + tok(x.cw)));
+      });
+      var daily = U.daily || [], hi = 1;
+      daily.forEach(function (d) { if (d.out > hi) hi = d.out; });
+      if (daily.length) root.appendChild(el("div", "sub", "14 days " + spark(daily.map(function (d) { return d.out; }), 0, hi)));
+      var models = U.week.models || [], wk = U.week.out || 1;
+      if (models.length) {
+        root.appendChild(section("models", "7 days"));
+        models.forEach(function (m) { hwRow(root, m.name, meter(m.out / wk, 12), tok(m.out) + " out"); });
+      }
+    }
+
+    var plans = C.plans || [];
+    root.appendChild(section("ai plans", plans.length ? usd(C.monthly) + " / month" : undefined));
+    plans.forEach(function (p) { hwRow(root, p.name, p.freq, usd(p.amount)); });
+    if (!plans.length) root.appendChild(el("div", "sub wrap", "add your AI plans to subscriptions.csv with category ai"));
+  }
+
   // ------------------------------------------------------------------- tabs
   var view = "list";
   try { view = localStorage.getItem("view") || "list"; } catch (e) {}
@@ -922,6 +985,8 @@ python3 collect.py --once           raw data</pre>
       renderCalendar(holder, data.calendar || {});
     } else if (view === "hw") {
       renderHardware(holder, data.hw || {});
+    } else if (view === "ai") {
+      renderAi(holder, data.ai || {});
     } else if (view === "help") {
       renderHelp(holder, data.paths || {});
     } else {

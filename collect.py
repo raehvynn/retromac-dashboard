@@ -32,6 +32,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import aiusage  # noqa: E402
 import config  # noqa: E402
 import hardware  # noqa: E402
 import meds  # noqa: E402
@@ -642,6 +643,7 @@ def collect():
         "money": account_balances(),
         "meds": meds.meds_block(),
         "hw": hardware.snapshot(),
+        "ai": aiusage.block(),
         "panes": extra_panes(),
         # for the help tab's clickable file names
         "paths": {"here": HERE, "tasks": TASKS_FILE, "money": MONEY_DIR, "orage": ORAGE_FILE,

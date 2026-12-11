@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: AI tab
+
+- **New `ai` tab** (`aiusage.py`): how much of your Claude plan is left (5-hour and 7-day limits with reset
+  times, saved by Claude Code's status line; `python3 aiusage.py --install` sets it up, `--uninstall` removes
+  it, and it never replaces a status line you already have), Claude Code tokens for today / 7 / 30 days by
+  model with a 14-day sparkline, and AI plan costs (`subscriptions.csv` rows with category `ai`).
+- The session logs are read incrementally (only new bytes, cached per log folder), and only usage numbers
+  are kept, never message text. Local files only: no network, no credentials.
+
 ## v1.2.2 — Mark I.2.2: Freeze Fixed (2026-12)
 
 - **Fixed the frozen window.** Root cause: the "refresh now" handler used `SIGUSR1`, which WebKit's

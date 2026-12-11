@@ -15,6 +15,13 @@ on the deadlevel-site card.
 
 Everything is committed on `main`. Tests: `python3 -m unittest discover tests` (51 at the time of writing).
 
+## In progress: AI tab (2026-12-11, committed locally, not pushed)
+
+New `ai` tab (`aiusage.py`, `tests/test_aiusage.py`, 59 tests pass): plan limits left from Claude Code's
+status line, token totals by day/model from the session logs, AI plan costs from `subscriptions.csv`
+(category `ai`). Installed on the reference machine with `aiusage.py --install`. Next: a
+fake-data AI block for `tools/screenshots`, then release as v1.3.0 with the owner's OK.
+
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
 
 - **Symptom:** the window stopped painting and ignored clicks; one thread spun at ~100% CPU in
