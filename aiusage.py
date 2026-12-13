@@ -1,4 +1,4 @@
-"""AI tab: Claude plan limits, Claude Code token use and AI subscription costs.
+"""AI tab: Claude and Codex plan limits, token use and AI subscription costs.
 
 Three sources, all optional (anything missing just leaves its part of the tab empty):
 
@@ -13,7 +13,9 @@ Three sources, all optional (anything missing just leaves its part of the tab em
    (DASH_TRANSCRIPTS, *.jsonl). The logs are large, so they are read incrementally: each
    file's read position is kept in CACHE_FILE and only new bytes are parsed. Only the
    `usage` numbers, model, time and session id are kept, never message text.
-3. Costs. Rows of DASH_MONEY/subscriptions.csv with category `ai`.
+3. Codex logs store both token counts and plan-limit snapshots. Read active and archived
+   sessions incrementally, retaining only aggregate usage, scan state and limit numbers.
+4. Costs. Rows of DASH_MONEY/subscriptions.csv with category `ai`.
 
 No network calls and no credentials: everything comes from local files.
 """
@@ -22,6 +24,7 @@ import datetime as dt
 import glob
 import hashlib
 import json
+import math
 import os
 import sys
 import tempfile
@@ -34,6 +37,7 @@ import config  # noqa: E402
 CACHE_DIR = os.path.join(config.HOME, ".cache", "retromac-dashboard")
 LIMITS_FILE = os.path.join(CACHE_DIR, "claude-limits.json")
 CACHE_FILE = os.path.join(CACHE_DIR, "aiusage-cache.json")
+CODEX_CACHE_FILE = os.path.join(CACHE_DIR, "codex-usage-cache.json")
 CACHE_VERSION = 1
 KEEP_DAYS = 45            # per-day totals kept in the cache
 SCAN_DAYS = 35            # logs untouched for longer than this are not opened
@@ -44,6 +48,8 @@ SHORT = {"input_tokens": "in", "cache_creation_input_tokens": "cw", "cache_read_
 
 _last_scan = 0.0
 _last_usage = None
+_last_codex_scan = 0.0
+_last_codex = None
 
 
 # ------------------------------------------------------------- helpers
@@ -306,7 +312,139 @@ def token_usage(force=False):
     return _last_usage
 
 
-# ----------------------------------------------------------- 3. costs
+# ------------------------------------------------------ 3. Codex usage
+def _codex_limits(raw, timestamp):
+    if not isinstance(raw, dict) or raw.get("limit_id") not in (None, "codex"):
+        return None
+    windows = []
+    for key in ("primary", "secondary"):
+        row = raw.get(key)
+        if not isinstance(row, dict):
+            continue
+        used, reset, minutes = (row.get(k) for k in ("used_percent", "resets_at", "window_minutes"))
+        if type(used) not in (int, float) or not math.isfinite(used):
+            continue
+        if type(reset) not in (int, float) or not math.isfinite(reset):
+            reset = None
+        window = _window({"used_percentage": used, "resets_at": reset})
+        if type(minutes) is int and minutes > 0:
+            window["minutes"] = minutes
+        windows.append(window)
+    if not windows:
+        return None
+    return {"as_of": dt.datetime.fromisoformat(timestamp.replace("Z", "+00:00")).timestamp(),
+            "windows": windows}
+
+
+def _scan_codex_file(entry, path, st):
+    identity = [st.st_dev, st.st_ino]
+    if entry.get("identity") == identity and entry.get("size") == st.st_size and entry.get("mtime") == st.st_mtime:
+        return entry
+    if entry.get("identity") != identity or entry.get("size", 0) >= st.st_size:
+        entry = {"pos": 0, "model": "", "total": None, "days": {}, "limits": {}}
+
+    pos, model, total = entry["pos"], entry["model"], entry["total"]
+    with open(path, "rb") as f:
+        f.seek(pos)
+        for raw in f:
+            if not raw.endswith(b"\n"):
+                break
+            pos += len(raw)
+            if b'"turn_context"' not in raw and b'"token_count"' not in raw:
+                continue
+            try:
+                event = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(event, dict) or not isinstance(event.get("payload"), dict):
+                continue
+            payload = event["payload"]
+            if event.get("type") == "turn_context":
+                name = payload.get("model")
+                model = name[:80] if isinstance(name, str) else ""
+                continue
+            if event.get("type") != "event_msg" or payload.get("type") != "token_count":
+                continue
+            timestamp = event.get("timestamp")
+            day = _local_day(timestamp)
+            if not day:
+                continue
+            limits = _codex_limits(payload.get("rate_limits"), timestamp)
+            if limits and limits["as_of"] >= entry["limits"].get("as_of", 0):
+                entry["limits"] = limits
+            info = payload.get("info")
+            if not isinstance(info, dict):
+                continue
+            cumulative = info.get("total_token_usage")
+            current = cumulative.get("total_tokens") if isinstance(cumulative, dict) else None
+            last = info.get("last_token_usage")
+            # Limit refreshes can repeat the previous response's counts. Use the
+            # per-response counts once, even if the cumulative counter resets on resume.
+            if type(current) is not int or current == total or not isinstance(last, dict):
+                continue
+            total = current
+            if type(last.get("total_tokens")) is not int or last["total_tokens"] <= 0:
+                continue
+            _add(entry, day, model or "unknown model", {
+                "input_tokens": last.get("input_tokens"),
+                "cache_read_input_tokens": last.get("cached_input_tokens"),
+                "cache_creation_input_tokens": last.get("cache_write_input_tokens"),
+                "output_tokens": last.get("output_tokens"),
+            }, "")
+    entry.update(pos=pos, model=model, total=total, identity=identity, size=st.st_size, mtime=st.st_mtime)
+    return entry
+
+
+def scan_codex(root, cache_path=CODEX_CACHE_FILE, now=None):
+    now = time.time() if now is None else now
+    previous = _load_cache(cache_path, root)
+    cache = _empty_cache()
+    cache["root"] = os.path.abspath(root)
+    limits = {}
+    today = dt.date.fromtimestamp(now)
+    oldest = (today - dt.timedelta(days=KEEP_DAYS)).isoformat()
+    cutoff = now - KEEP_DAYS * 86400
+    for folder in ("sessions", "archived_sessions"):
+        for path in glob.iglob(os.path.join(root, folder, "**", "rollout-*.jsonl"), recursive=True):
+            # Archived rollouts keep their filename as they move between directories.
+            name = os.path.basename(path)
+            if name in cache["files"]:
+                continue
+            try:
+                st = os.stat(path)
+                if st.st_mtime < cutoff:
+                    continue
+                entry = _scan_codex_file(previous["files"].get(name, {}), path, st)
+            except OSError:
+                continue
+            cache["files"][name] = entry
+            if entry["limits"].get("as_of", 0) > limits.get("as_of", 0):
+                limits = entry["limits"]
+            entry["days"] = {day: data for day, data in entry["days"].items() if day >= oldest}
+            for day, data in entry["days"].items():
+                daily = cache["days"].setdefault(day, {"models": {}, "sessions": []})
+                daily["sessions"].append(name)
+                for model, counts in data["models"].items():
+                    totals = daily["models"].setdefault(model, dict.fromkeys(counts, 0))
+                    for key, value in counts.items():
+                        totals[key] += value
+    try:
+        # The combined totals are derived from the per-file counts on every scan.
+        _atomic_write(cache_path, dict(cache, days={}))
+    except OSError:
+        pass
+    return {"limits": limits, "usage": summarize(cache, today)}
+
+
+def codex_block():
+    global _last_codex, _last_codex_scan
+    if _last_codex is None or time.time() - _last_codex_scan >= MIN_SCAN_SECONDS:
+        _last_codex = scan_codex(config.CODEX_HOME)
+        _last_codex_scan = time.time()
+    return _last_codex
+
+
+# ----------------------------------------------------------- 4. costs
 PER_MONTH = {"monthly": 1.0, "yearly": 1 / 12.0, "annual": 1 / 12.0, "quarterly": 1 / 3.0,
              "weekly": 52 / 12.0}
 
@@ -387,7 +525,11 @@ def block():
         usage = token_usage()
     except Exception as e:               # a bad log line must not break the whole dashboard
         usage = {"error": str(e)[:120]}
-    return {"limits": read_limits(), "usage": usage, "costs": ai_costs(),
+    try:
+        codex = codex_block()
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        codex = {"usage": {"error": "could not read Codex usage logs"}}
+    return {"limits": read_limits(), "usage": usage, "codex": codex, "costs": ai_costs(),
             "statusline_cmd": statusline_command()}
 
 
