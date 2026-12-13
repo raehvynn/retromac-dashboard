@@ -14,6 +14,11 @@ scripted release flow (`RELEASING.md`, `tools/release.sh`).
 
 v1.3.0 is being released 2026-12-11. Tests: `python3 -m unittest discover tests` (59 at the time of writing).
 
+The working tree adds Codex to the AI tab. It reads active and archived local rollouts from
+`DASH_CODEX_HOME` (defaults to `CODEX_HOME` or `~/.codex`) and caches token counts by model and date.
+Plan windows come from the latest Codex rate-limit snapshot. An elapsed window waits for a fresh
+reading before showing a remaining percentage.
+
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
 
 - **Symptom:** the window stopped painting and ignored clicks; one thread spun at ~100% CPU in

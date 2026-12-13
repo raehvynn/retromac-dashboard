@@ -34,18 +34,20 @@ no animation, software rendering, refreshes once a minute.
 - **Self-healing**: if the window ever stops answering (a rare WebKit hang) it restarts itself after about a minute and logs why
 - **Help tab**: the one-screen version of the guide
 
+- **AI tab** shows Codex and Claude Code token usage for today, 7 days and 30 days, with a model
+  breakdown and a 14-day trend. Codex limits and usage come from active and archived local session
+  logs under `CODEX_HOME` (default `~/.codex`, override with `DASH_CODEX_HOME`). The tab shows when
+  Codex last reported its plan limits. The monthly AI plan total comes from rows with category
+  `ai` in `subscriptions.csv`. The dashboard keeps token counts and limit numbers locally.
+
 Optional, if you use [Claude Code](https://claude.com/claude-code) (all off by default):
 
 - **⟳ sync**: Claude ticks finished tasks and adds new ones from your recent commits, notes and prompts. It can never drop one of your open items, and every change is logged and backed up
 - **Weekly reviews**: a short written review of each week in `~/documents/weekly-reviews`
 - **Memory pane** and **bill reminders** in Claude Code's memory
-- **AI tab**: how much of your Claude plan is left (the 5-hour and 7-day limits, with reset times), Claude Code
-  tokens for today / 7 / 30 days by model with a 14-day sparkline, and what your AI plans cost per month
-  (rows with category `ai` in `subscriptions.csv`). Turn on the limits once with `python3 aiusage.py --install`:
-  it adds a small status line to Claude Code that saves the numbers (and shows `5h 62% left · 7d 79% left`
-  under your prompt). It never replaces a status line you already have; `--uninstall` removes it. The
-  numbers refresh while a Claude Code session is open. Token counts come from Claude Code's own session logs:
-  only the numbers are read, never the messages, and nothing is sent anywhere
+- **Claude plan limits** in the AI tab. Run `python3 aiusage.py --install` to add the status line
+  that captures the 5-hour and 7-day windows while Claude Code is open. The installer preserves
+  existing custom status lines. Use `--uninstall` to remove the dashboard's status line.
 
 ## Install
 

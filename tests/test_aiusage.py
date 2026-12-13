@@ -95,6 +95,56 @@ class TokenScan(unittest.TestCase):
         self.assertEqual(aiusage.summarize(c)["today"]["msgs"], 0)
 
 
+class CodexScan(unittest.TestCase):
+    def test_incremental_counts_follow_models_and_survive_archiving(self):
+        with tempfile.TemporaryDirectory() as root:
+            active = os.path.join(root, "sessions", "2026", "12", "12")
+            archive = os.path.join(root, "archived_sessions")
+            os.makedirs(active)
+            os.mkdir(archive)
+            name = "rollout-test.jsonl"
+            log = os.path.join(active, name)
+            cache = os.path.join(root, "cache.json")
+            now = dt.datetime.combine(dt.date.today(), dt.time(12)).timestamp()
+
+            def event(kind, payload, at=now):
+                ts = dt.datetime.fromtimestamp(at, dt.timezone.utc).isoformat()
+                return json.dumps({"type": kind, "timestamp": ts, "payload": payload}) + "\n"
+
+            def token(total, out, at=now, minutes=300, used=20, limit_id="codex"):
+                return event("event_msg", {
+                    "type": "token_count",
+                    "info": {"total_token_usage": {"total_tokens": total},
+                             "last_token_usage": {"total_tokens": 100 + out, "input_tokens": 100,
+                                                  "cached_input_tokens": 40, "output_tokens": out}},
+                    "rate_limits": {"limit_id": limit_id, "primary": {
+                        "window_minutes": minutes, "used_percent": used, "resets_at": int(now) + 3600}},
+                }, at)
+
+            second = token(250, 35, now + 2, minutes=43200, used=25)
+            with open(log, "w") as f:
+                f.write(event("turn_context", {"model": "gpt-alpha", "prompt": "private prompt"}))
+                f.write(token(115, 15) + token(115, 15, now + 1))
+                f.write(event("turn_context", {"model": "gpt-beta"}) + second[:-1])
+            first = aiusage.scan_codex(root, cache, now + 3)
+            self.assertEqual(first["usage"]["today"]["msgs"], 1)
+            self.assertEqual(first["limits"]["as_of"], now + 1)
+
+            with open(log, "a") as f:
+                f.write("\n" + token(250, 35, now + 3, limit_id="other"))
+            os.rename(log, os.path.join(archive, name))
+            got = aiusage.scan_codex(root, cache, now + 3)
+            usage = got["usage"]["today"]
+            self.assertEqual((usage["sessions"], usage["msgs"], usage["in"], usage["cr"], usage["out"]),
+                             (1, 2, 200, 80, 50))
+            self.assertEqual([m["name"] for m in usage["models"]], ["gpt-beta", "gpt-alpha"])
+            window = got["limits"]["windows"][0]
+            self.assertEqual((window["minutes"], window["left"]), (43200, 75))
+            self.assertEqual(aiusage.scan_codex(root, cache, now + 3), got)
+            with open(cache) as f:
+                self.assertNotIn("private prompt", f.read())
+
+
 class Costs(unittest.TestCase):
     def test_ai_rows_only(self):
         d = tempfile.mkdtemp()

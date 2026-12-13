@@ -2,6 +2,12 @@
 
 Newest first. Release notes with the details live on the GitHub releases page and in `CHANGELOG.md`.
 
+## 2026-12-12 — Codex usage
+
+The AI tab reads Codex token counts and rate-limit snapshots from active and archived local session logs.
+The file cache tracks the last cumulative count to avoid counting repeated snapshots as new responses.
+Plan windows use the durations Codex reports and show the age of the latest reading.
+
 ## 2026-12-11: Mark I.3 (v1.3.0), AI usage
 New `ai` tab. Claude Code already passes the account's rate limits (5-hour and 7-day, percentage used and
 reset time) to a status line command, so `aiusage.py --statusline` saves them and the tab reads the file:

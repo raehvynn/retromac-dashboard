@@ -213,7 +213,7 @@
 
     <div class="hp"><b>meds</b> (optional) come from meds.csv and trips.csv in your health folder (<b>DASH_HEALTH</b>, see examples/health). <b>request sooner</b> drafts an early-refill message from a trip or holiday you entered, copies it and adds a task. It sends nothing. <b>filled today</b> (click twice) moves the next date.</div>
 
-    <div class="hp"><b>ai</b> tab: how much of your Claude plan is left (the 5-hour and 7-day limits), Claude Code tokens for today, 7 and 30 days by model, and what your AI plans cost (rows with category <b>ai</b> in <a data-open="money">subscriptions.csv</a>). The limits come from Claude Code's status line: run <b>python3 aiusage.py --install</b> once; they refresh whenever a Claude Code session is open. Everything is read from local files.</div>
+    <div class="hp"><b>ai</b> tab shows Claude Code and Codex plan limits, token use and models, plus what your AI plans cost (rows with category <b>ai</b> in <a data-open="money">subscriptions.csv</a>). Run <b>python3 aiusage.py --install</b> once to capture Claude Code limits. Codex usage and limits are read automatically from local session logs.</div>
 
     <div class="hp"><b>hardware</b> tab: live temperatures, fan speed, CPU, memory, disk and battery, refreshed every few seconds while you are on it (and not at all when you are not). <b>Fan control</b> needs a one-time <b>./install-fan-helper.sh</b>: presets (cool / balanced / quiet / max) move mbpfan's thresholds, the slider sets the lowest fan speed. mbpfan still ramps the fan when it is hot, and full speed is always reached by 80 °C.</div>
 
@@ -874,8 +874,7 @@ python3 collect.py --once           raw data</pre>
   }
 
   // ----------------------------------------------------------------- ai tab
-  // aiusage.py: plan limits saved by Claude Code's status line, token totals from its session logs,
-  // AI plan costs from subscriptions.csv. Plain text, redrawn with the normal refresh.
+  // aiusage.py supplies local Claude and Codex usage and AI plan costs.
   function tok(n) {
     n = n || 0;
     if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
@@ -890,6 +889,47 @@ python3 collect.py --once           raw data</pre>
     var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), d = new Date(ts * 1000);
     if (h >= 24) return "resets " + DAYS[d.getDay()] + " " + hm(ts) + " (in " + Math.floor(h / 24) + "d " + (h % 24) + "h)";
     return "resets in " + (h ? h + "h " : "") + m + "m (" + hm(ts) + ")";
+  }
+  function renderUsage(root, name, U, codex) {
+    root.appendChild(section(name, U.today ? tok(U.today.out) + " out today" : undefined));
+    if (U.error) { root.appendChild(el("div", "empty", U.error)); return; }
+    if (codex && !U.month.msgs) {
+      root.appendChild(el("div", "empty", "no local Codex token usage in the last 30 days"));
+      return;
+    }
+    [["today", U.today], ["7 days", U.week], ["30 days", U.month]].forEach(function (p) {
+      var x = p[1];
+      hwRow(root, p[0], x.sessions + " sess · " + x.msgs + (codex ? " responses" : " replies"), tok(x.out) + " out");
+      var input = codex ? "in " + tok(x.in) + " (incl. " + tok(x.cr) + " cache read)" :
+        "in " + tok(x.in) + " · cache read " + tok(x.cr);
+      root.appendChild(el("div", "sub", input + (!codex || x.cw ? " · cache write " + tok(x.cw) : "")));
+    });
+    var daily = U.daily || [], hi = 1;
+    daily.forEach(function (d) { if (d.out > hi) hi = d.out; });
+    if (daily.length) root.appendChild(el("div", "sub", "14 days " + spark(daily.map(function (d) { return d.out; }), 0, hi)));
+    var span = U.week.models.length ? U.week : U.month;
+    var models = codex ? span.models : U.week.models;
+    if (models.length) {
+      root.appendChild(section(codex ? "codex models" : "models", codex && span === U.month ? "30 days" : "7 days"));
+      models.forEach(function (m) { hwRow(root, m.name, meter(m.out / (span.out || 1), 12), tok(m.out) + " out"); });
+    }
+  }
+  function renderCodexLimits(root, limits) {
+    var windows = limits.windows || [], now = Date.now() / 1000;
+    root.appendChild(section("codex plan left", limits.as_of ? "last reading " + ago(limits.as_of) + " ago" : undefined));
+    if (!windows.length) root.appendChild(el("div", "empty", "no Codex plan limits in local logs yet"));
+    windows.forEach(function (w, i) {
+      var m = w.minutes;
+      var label = !m ? (i ? "secondary" : "primary") : m % 1440 === 0 ? (m / 1440) + "-day" :
+        m % 60 === 0 ? (m / 60) + "-hour" : m + "-min";
+      if (w.resets_at && w.resets_at <= now) {
+        hwRow(root, label, "", "awaiting reading", "warn");
+        root.appendChild(el("div", "sub", "reset passed · " + Math.round(w.used) + "% used at last reading"));
+      } else {
+        hwRow(root, label, meter(w.left / 100, 12), Math.round(w.left) + "% left", w.left <= 10 ? "bad" : (w.left <= 25 ? "warn" : "ok"));
+        root.appendChild(el("div", "sub", Math.round(w.used) + "% used" + (w.resets_at ? " · " + resetText(w.resets_at) : "")));
+      }
+    });
   }
   function renderAi(root, ai) {
     var L = ai.limits || {}, U = ai.usage || {}, C = ai.costs || {};
@@ -910,22 +950,10 @@ python3 collect.py --once           raw data</pre>
       root.appendChild(el("div", "sub wrap soon", "last reading " + ago(L.as_of) + " ago: updates while a Claude Code session is open"));
     }
 
-    if (U.error) { root.appendChild(section("claude code")); root.appendChild(el("div", "empty", U.error)); }
-    else if (U.month) {
-      root.appendChild(section("claude code", tok(U.today.out) + " out today"));
-      [["today", U.today], ["7 days", U.week], ["30 days", U.month]].forEach(function (p) {
-        var x = p[1];
-        hwRow(root, p[0], x.sessions + " sess · " + x.msgs + " replies", tok(x.out) + " out");
-        root.appendChild(el("div", "sub", "in " + tok(x.in) + " · cache read " + tok(x.cr) + " · cache write " + tok(x.cw)));
-      });
-      var daily = U.daily || [], hi = 1;
-      daily.forEach(function (d) { if (d.out > hi) hi = d.out; });
-      if (daily.length) root.appendChild(el("div", "sub", "14 days " + spark(daily.map(function (d) { return d.out; }), 0, hi)));
-      var models = U.week.models || [], wk = U.week.out || 1;
-      if (models.length) {
-        root.appendChild(section("models", "7 days"));
-        models.forEach(function (m) { hwRow(root, m.name, meter(m.out / wk, 12), tok(m.out) + " out"); });
-      }
+    if (U.error || U.month) renderUsage(root, "claude code", U, false);
+    if (ai.codex) {
+      renderCodexLimits(root, ai.codex.limits || {});
+      renderUsage(root, "codex", ai.codex.usage, true);
     }
 
     var plans = C.plans || [];
