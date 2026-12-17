@@ -27,7 +27,7 @@ no animation, software rendering, refreshes once a minute.
 - **Recent notes**: newest `HANDOFF.md` / `BUILD_STATUS.md` / `PLAN.md` files in those repos
 - **Accounts**: balances you type into `accounts.csv` (no bank logins). Click the header to hide the numbers
 - **Bills** due in the next 30 days, from `subscriptions.csv` and the XFCE Orage calendar
-- **Meds** (optional): next refill date and the earliest day your pharmacy may fill it, trip-aware, with a one-click "request sooner" message drafted from a trip or holiday you entered (it sends nothing). Your data stays in a private folder outside the repo (`DASH_HEALTH`)
+- **Meds** (optional): next refill date and the earliest day your pharmacy may fill it. Your data stays in a private folder outside the repo (`DASH_HEALTH`)
 - **Calendar tab**: month grid with bills, reminders, due tasks (`@12-16`), refills, ticked items and commits
 - **Hardware tab**: live temperatures, fan speed, CPU, memory, swap, disk and battery with small history sparklines, plus the machine's specs. It reads `/sys` and `/proc` directly and only refreshes while the tab is showing
 - **Fan control** (Apple laptops running `mbpfan`; one-time `./install-fan-helper.sh`): presets `cool` / `balanced` / `quiet` / `max` and a **minimum fan speed** slider. `mbpfan` stays in charge, so the fan still ramps up when it is hot and is at full speed by 80 °C
@@ -98,7 +98,7 @@ environment variable with the same name wins). `config.example.env` lists every 
 | `DASH_TITLE` | `retromac://dashboard` | Text in the top bar |
 | `DASH_PREFERRED` | biggest screen | Monitor name, e.g. `HDMI-1` |
 | `DASH_SYNC_HOURS` | `4` | Hours between automatic syncs (`0` = only on click) |
-| `DASH_HEALTH` | `~/projects/health` | `meds.csv` + `trips.csv` for the Meds pane (starters in `examples/health/`) |
+| `DASH_HEALTH` | `~/projects/health` | `meds.csv` for the Meds pane (starter in `examples/health/`) |
 | `DASH_HW_SECONDS` | `4` | Seconds between hardware readings while that tab is open (2 to 30) |
 | `DASH_HANG_SECONDS` | `60` | Restart the window if it stops responding this long (`0` = off) |
 

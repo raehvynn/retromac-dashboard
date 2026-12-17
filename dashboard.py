@@ -46,7 +46,6 @@ import config  # noqa: E402
 import hardware  # noqa: E402
 import meds  # noqa: E402
 import placement  # noqa: E402
-import reasons  # noqa: E402
 import sync  # noqa: E402
 import taskedit  # noqa: E402
 import watchdog  # noqa: E402
@@ -409,9 +408,7 @@ class Dashboard:
         return False
 
     def on_meds_message(self, ucm, js_result):
-        """{"action": "request"|"filled", "name": "..."} from the Meds pane buttons.
-        request: draft an early-refill message from true facts (reasons.py), put it on the
-        clipboard + in HEALTH/drafts, and add one task. It never sends anything."""
+        """{"action": "filled", "name": "..."} from the Meds pane button: last fill = today."""
         try:
             msg = json.loads(self._msg_text(js_result))
             name, action = str(msg["name"]), msg.get("action")
@@ -419,31 +416,6 @@ class Dashboard:
             if action == "filled":
                 meds.mark_filled(name, today)
                 self._js("toast(%s)" % json.dumps("last fill set to today"))
-            elif action == "request":
-                med = meds.get_med(name)
-                trip = meds.upcoming_trip(meds.load_trips(), today)
-                st = meds.status(med, trip, today)
-                draft = reasons.make_message(med, st)
-                if not draft:
-                    raise ValueError("no trip or holiday on file: add one to trips.csv")
-                text = draft["subject"] + "\n\n" + draft["body"] + "\n"
-                os.makedirs(meds.DRAFTS_DIR, mode=0o700, exist_ok=True)
-                fn = os.path.join(meds.DRAFTS_DIR, today.isoformat() + "-early-refill.txt")
-                fd = os.open(fn, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    f.write(text)
-                clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-                clip.set_text(draft["body"], -1)
-                clip.store()
-                portal = med["portal"] or "portal"
-                try:
-                    taskedit.add("Health", "Now",
-                                 "Send %s message: early refill request, %s @%02d-%02d" % (portal, name, today.month, today.day),
-                                 "draft is on the clipboard, copy in the health folder")
-                    note = "message copied; task added"
-                except ValueError:  # same task already there: the click just re-rolled the wording
-                    note = "new wording copied; task already on the list"
-                self._js("toast(%s)" % json.dumps(note))
         except Exception as e:
             self._js("toast(%s)" % json.dumps("not saved: " + str(e)[:80]))
         self.refresh()

@@ -30,8 +30,7 @@ in `~/documents/weekly-reviews` (weekly.py).
 | `taskedit.py`           | Tick/untick and delete for one task line, sent from dashboard clicks. Checks line number + text before editing; deleted lines go to `tasks-trash.md`. |
 | `sync.py`               | Reconciles tasks.md with recent activity (git commits, changed memory notes, prompts typed into Claude Code) via headless `claude -p --model sonnet --tools ""`. Skips the call when nothing is new. Refuses answers that drop an open item, aborts if tasks.md changed mid-run, backs up to `~/.cache/retromac-dashboard/backups`, logs to `sync-log.md`. Run by the top-bar button and every `DASH_SYNC_HOURS` (default 4), only when `DASH_CLAUDE=1`. |
 | `weekly.py`             | Weekly review: last finished week (Mon-Sun) -> `~/documents/weekly-reviews/<year>/<monday>-week-<nn>.md` + `README.md` index. Same activity sources as sync.py plus ticked items, sync-log, trash, bills; `claude -p` writes the summary, the raw lists are appended. The dashboard runs it when last week's file is missing (30-min check, 6-h retry). `DASH_REVIEWS` overrides the folder. |
-| `meds.py`               | Optional Meds pane (`DASH_HEALTH`: `meds.csv`, `trips.csv`). Date math (due, earliest fill, trip-adjusted target), calendar entries, `mark_filled()`, `is_private()` (sync/weekly drop medication prompts). Data is private: never in the repo, never in memory files or Claude prompts. |
-| `reasons.py`            | Drafts the early-refill message from facts on file (trip or holiday) with rotating wording. Returns None with no facts: never invents a reason. Stdlib only. |
+| `meds.py`               | Optional Meds pane (`DASH_HEALTH`: `meds.csv`). Date math (due, earliest fill), calendar entries, `mark_filled()`, `is_private()` (sync/weekly drop medication prompts). Data is private: never in the repo, never in memory files or Claude prompts. |
 | `watchdog.py`           | Frozen-window self-heal. A GLib timeout beats from the main loop; a thread notices when the beats stop (`DASH_HANG_SECONDS`, default 60, 0 = off), logs which thread was spinning, kills WebKit's helper processes, exits and relaunches via `launch.sh`. Stdlib only. Never `pkill -f` with text that is in your own command line. |
 | `HANDOFF.md`, `docs/DEVLOG.md` | Project memory kept in the repo: current state, open issues, decisions, release checklist, pitfalls (HANDOFF); dated history (DEVLOG). Keep both current. |
 | `RELEASING.md`, `tools/release.sh` | The release flow: `check vX.Y.Z` runs every pre-release check and prints what would go public; `publish` (only with `PUBLIC_PUSH_OK=1`, after the owner's yes) pushes by fast-forward, creates the release and verifies the public commit emails. |
@@ -55,7 +54,7 @@ in `~/documents/weekly-reviews` (weekly.py).
   `DASH_HW_SECONDS` sensor read, which runs only while that tab is showing), software rendering
   (`WEBKIT_DISABLE_COMPOSITING_MODE`, hardware acceleration off).
 - `tasks.md` is the source of truth for tasks. Only `taskedit.py` (single-line,
-  verified edits: tick, delete, and `add` for the Meds "request sooner" task) and `sync.py` (validated, backed up) write to it from code.
+  verified edits: tick, delete, and `add` from the command line) and `sync.py` (validated, backed up) write to it from code.
   Don't rewrite the user's items when editing it, only add or tick what they ask.
 - A `## Back Burner` project is parked: folded at the bottom, not counted as open.
 - The UI must never use `innerHTML` with file-derived text. Keep the CSP `<meta>` in dashboard.html.

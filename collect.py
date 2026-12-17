@@ -9,7 +9,7 @@ Sources (all read-only):
   DASH_MONEY                      subscriptions.csv, accounts.csv    (default ~/projects/money)
   DASH_ORAGE                      the Orage calendar file
   /sys, /proc                     hardware tab: temperatures, fans, usage, battery (hardware.py)
-  DASH_HEALTH                     meds.csv, trips.csv (optional, private; shown locally only)
+  DASH_HEALTH                     meds.csv (optional, private; shown locally only)
   DASH_REVIEWS                    weekly.py output (count + latest)
   DASH_PANES/*.pane.json          optional extra panes (off when unset)
 All paths come from config.py; a missing source leaves its pane empty.
@@ -206,6 +206,8 @@ def memory_lines():
 # that would count every bill twice). Same column rules as make-calendar.py:
 #   day: 1-28 or "last"; weekly 0=Mon..6=Sun; once: a full date 2026-12-16
 #   month: yearly = the month, quarterly = the first month of the cycle
+#   start (optional): 2027-01-01 = no due dates before that day (a bill that begins later,
+#   or one month that was moved: add a `once` row for the moved one)
 #   file (optional): a statement to open on click, relative to the money folder
 def _month_add(y, m, n):
     k = y * 12 + (m - 1) + n
@@ -238,6 +240,7 @@ def bill_rows():
             "freq": (r.get("frequency") or "").strip().lower(),
             "day": (r.get("day") or "").strip().lower(),
             "month": (r.get("month") or "").strip(),
+            "start": (r.get("start") or "").strip(),
             "autopay": (r.get("autopay") or "").strip().lower() == "yes",
             "owner": (r.get("owner") or "").strip().lower(),
             "notes": (r.get("notes") or "").strip(),
@@ -250,6 +253,10 @@ def bill_dates(b, start, end):
     """Every due date of bill row `b` in [start, end]. Bad rows give nothing."""
     freq, day = b["freq"], b["day"]
     try:
+        if b.get("start"):
+            start = max(start, dt.date.fromisoformat(b["start"]))
+            if start > end:
+                return []
         if freq == "once":
             d = dt.date.fromisoformat(day)
             return [d] if start <= d <= end else []

@@ -168,10 +168,12 @@ has a starter file):
 
 1. **`subscriptions.csv`**: every bill, recurring or one-off. Rows that start
    with `EXAMPLE` are ignored. Columns: `name, amount, frequency, day, month,
-   account, owner, category, autopay, cancel_url, notes, file`.
+   account, owner, category, autopay, cancel_url, notes, file, start`.
    `frequency` is weekly / monthly / quarterly / yearly / once (for `once`,
    `day` is a full date like `2026-12-16`). `file` is the statement PDF, relative
    to the money folder (`bills/recurring/...`): clicking the bill opens it.
+   `start` (optional, a full date) hides due dates before that day: for an extension, add a
+   `once` row on the new date and set `start` on the repeating row.
 2. **The Orage calendar** (Applications → Office → Orage Globaltime/Calendar): anything
    you add there shows on the dashboard's calendar tab. Give it the category
    `bills` and it counts as a bill. Put a file or folder path in the description
@@ -203,13 +205,6 @@ Keep that folder out of git: it is private.
 - `meds.csv`: `name,dose,prescriber,pharmacy,last_fill,days_supply,early_days,portal,notes`.
   Next due = last fill + days supply. Earliest fill = due minus `early_days` (0 if your pharmacy
   can't fill early). Rows starting `EXAMPLE` are ignored.
-- `trips.csv`: `destination,leave,return,notes`. If a trip starts before the fill window opens and
-  you are still away after it, the pane shows a target day before you leave and says the earlier
-  fill needs the prescriber's OK.
-- **[request sooner]** shows when there is a trip or a holiday near the window. It drafts a
-  message from those real facts (the wording rotates so it isn't the same twice in a row), puts it on
-  the clipboard, saves a copy in `<health>/drafts/`, and adds one task to a `Health` project.
-  It never sends anything and never invents a reason: with nothing on file it says so.
 - **[filled today]** (click twice) sets last fill to today.
 - Medication prompts you type to Claude are dropped before sync and weekly reviews, so health
   details are not handed to `claude -p`.

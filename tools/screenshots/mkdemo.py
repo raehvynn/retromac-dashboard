@@ -111,9 +111,6 @@ os.makedirs(os.path.join(D, "health"))
 open(os.path.join(D, "health", "meds.csv"), "w").write("""name,dose,prescriber,pharmacy,last_fill,days_supply,early_days,portal,notes
 Vitamin D,2000 IU,Dr. Example,Example Pharmacy,%s,30,2,Portal,demo data
 """ % iso(-19))
-open(os.path.join(D, "health", "trips.csv"), "w").write("""destination,leave,return,notes
-Beach weekend,%s,%s,demo data
-""" % (iso(5), iso(12)))
 os.makedirs(os.path.join(D, "home"))
 
 # AI tab: a made-up 14 days of Claude Code session logs, a saved plan-limit reading and a status line

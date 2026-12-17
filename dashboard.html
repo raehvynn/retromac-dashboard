@@ -216,7 +216,7 @@
     <div class="hp"><b>bills</b> come from <a data-open="money">subscriptions.csv</a> and the Orage calendar (category <b>bills</b>). Click one to open its statement.</div>
     <div class="hp"><b>reviews</b>: every Monday, last week gets written up in <a data-open="reviews">weekly-reviews</a> (needs <b>--claude on</b>).</div>
 
-    <div class="hp"><b>meds</b> (optional) come from meds.csv and trips.csv in your health folder (<b>DASH_HEALTH</b>, see examples/health). <b>request sooner</b> drafts an early-refill message from a trip or holiday you entered, copies it and adds a task. It sends nothing. <b>filled today</b> (click twice) moves the next date.</div>
+    <div class="hp"><b>meds</b> (optional) come from meds.csv in your health folder (<b>DASH_HEALTH</b>, see examples/health). Shows the fill day and the earliest day the pharmacy may fill it. <b>filled today</b> (click twice) moves the next date.</div>
 
     <div class="hp"><b>ai</b> tab shows Claude Code and Codex plan limits, token use and models, plus what your AI plans cost (rows with category <b>ai</b> in <a data-open="money">subscriptions.csv</a>). Run <b>python3 aiusage.py --install</b> once to capture Claude Code limits. Codex usage and limits are read automatically from local session logs.</div>
 
@@ -482,8 +482,7 @@ python3 collect.py --once           raw data</pre>
     }
   }
 
-  // Meds: next fill, earliest allowed day, a trip that clashes, and two buttons.
-  // Names and dates only; the message itself is built by reasons.py and never shown here.
+  // Meds: next fill, earliest allowed day, and a button to record a fill.
   function mdOf(s) { return s.slice(5); }
   function renderMeds(root, m) {
     var list = (m && m.meds) || [];
@@ -501,18 +500,8 @@ python3 collect.py --once           raw data</pre>
       root.appendChild(row);
       var note = x.state === "overdue" ? "overdue since " + mdOf(x.due)
                : x.state === "open" ? "fill window open until " + mdOf(x.due) : "";
-      if (x.why === "trip" && x.trip) {
-        note = "trip " + mdOf(x.trip.leave) + " to " + mdOf(x.trip.return) + ": fill by " + mdOf(x.target) +
-               (x.needs_ok ? " (earlier than allowed, needs prescriber OK)" : "");
-      } else if (!note && x.holiday) { note = "near " + x.holiday + ", plan ahead"; }
       if (note) root.appendChild(el("div", "sub wrap " + cls, note));
       var bar = el("div", "btns");
-      if (x.can_request) {
-        var rq = el("span", "btn", "[request sooner]");
-        rq.title = "draft the message, copy it and add a task (nothing is sent)";
-        rq.addEventListener("click", function () { post("meds", JSON.stringify({ action: "request", name: x.name })); });
-        bar.appendChild(rq);
-      }
       var fd = el("span", "btn", "[filled today]");
       fd.title = "click twice: set last fill to today and move the dates";
       var timer = null;

@@ -7,7 +7,6 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import meds  # noqa: E402
-import reasons  # noqa: E402
 import taskedit  # noqa: E402
 
 D = dt.date
@@ -36,33 +35,10 @@ class DateMath(unittest.TestCase):
 
     def test_states(self):
         m = self.med()
-        self.assertEqual(meds.status(m, None, D(2026, 12, 1))["state"], "ok")
-        self.assertEqual(meds.status(m, None, D(2026, 12, 10))["state"], "soon")
-        self.assertEqual(meds.status(m, None, D(2026, 12, 16))["state"], "open")
-        self.assertEqual(meds.status(m, None, D(2026, 12, 19))["state"], "overdue")
-
-    def test_trip_before_window_moves_target(self):
-        trip = {"destination": "X", "leave": D(2026, 12, 14), "return": D(2027, 1, 2)}
-        st = meds.status(self.med(), trip, D(2026, 12, 9))
-        self.assertEqual(st["target"], "2026-12-13")
-        self.assertTrue(st["needs_ok"])
-        self.assertEqual(st["why"], "trip")
-        self.assertTrue(st["can_request"])
-
-    def test_trip_after_window_opens_is_not_a_conflict(self):
-        trip = {"destination": "X", "leave": D(2026, 12, 17), "return": D(2027, 1, 2)}
-        st = meds.status(self.med(), trip, D(2026, 12, 9))
-        self.assertEqual(st["target"], "2026-12-16")
-        self.assertFalse(st["needs_ok"])
-
-    def test_no_trip_no_holiday_means_no_request(self):
-        st = meds.status(self.med(), None, D(2026, 12, 9))
-        self.assertFalse(st["can_request"])
-
-    def test_holiday_near_window(self):
-        self.assertEqual(meds.holiday_near(D(2026, 12, 23), D(2026, 12, 26))[0], "Christmas Eve")
-        self.assertIsNone(meds.holiday_near(D(2026, 12, 16), D(2026, 12, 18)))
-        self.assertEqual(meds.holidays(2026)["Thanksgiving"], D(2026, 11, 26))
+        self.assertEqual(meds.status(m, D(2026, 12, 1))["state"], "ok")
+        self.assertEqual(meds.status(m, D(2026, 12, 10))["state"], "soon")
+        self.assertEqual(meds.status(m, D(2026, 12, 16))["state"], "open")
+        self.assertEqual(meds.status(m, D(2026, 12, 19))["state"], "overdue")
 
 
 class Files(unittest.TestCase):
@@ -108,38 +84,6 @@ class Files(unittest.TestCase):
         self.assertIn(("2026-12-16", "Real fill window opens"), dates)
         self.assertIn(("2026-12-18", "Real refill due"), dates)
         self.assertIn(("2026-11-20", "Real filled"), dates)
-
-
-class Reasons(unittest.TestCase):
-    def setUp(self):
-        self.hist = os.path.join(tempfile.mkdtemp(), "h.json")
-        self.med = {"name": "Med", "dose": "5 mg", "prescriber": "Dr. Example", "pharmacy": "Example Pharmacy",
-                    "portal": "", "last_fill": D(2026, 11, 20), "days_supply": 28, "early_days": 2}
-
-    def st(self, trip=True):
-        t = {"destination": "Place", "leave": D(2026, 12, 20), "return": D(2027, 1, 2)} if trip else None
-        return meds.status(self.med, t, D(2026, 12, 9))
-
-    def test_no_facts_no_message(self):
-        self.assertIsNone(reasons.make_message(self.med, self.st(False), self.hist))
-
-    def test_travel_message_uses_real_facts(self):
-        m = reasons.make_message(self.med, self.st(), self.hist, today=D(2026, 12, 9))
-        self.assertEqual(m["reason"], "travel")
-        for word in ("Place", "Dec 20", "Jan 2", "Example Pharmacy", "Med 5 mg"):
-            self.assertIn(word, m["body"])
-
-    def test_wording_rotates(self):
-        seen = [reasons.make_message(self.med, self.st(), self.hist, today=D(2026, 12, 9))["body"] for _ in range(6)]
-        for a, b in zip(seen, seen[1:]):
-            self.assertNotEqual(a, b)
-
-    def test_pick_never_repeats_last(self):
-        last = None
-        for _ in range(20):
-            c = reasons.pick(["a", "b", "c"], "g", self.hist)
-            self.assertNotEqual(c, last)
-            last = c
 
 
 class AddTask(unittest.TestCase):

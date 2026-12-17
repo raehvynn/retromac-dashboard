@@ -19,6 +19,10 @@ The working tree adds Codex to the AI tab. It reads active and archived local ro
 Plan windows come from the latest Codex rate-limit snapshot. An elapsed window waits for a fresh
 reading before showing a remaining percentage.
 
+Also unreleased (2026-12-15): the early-refill request feature is gone (`reasons.py`, `trips.csv`, the
+"request sooner" button); Meds keeps the fill day, the earliest fill day and **filled today**. Do not bring it
+back. Bills gained an optional `start` column in `subscriptions.csv`.
+
 Also unreleased (2026-12-16): movable and lockable window, tall panel on small external screens (`placement.py`).
 
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
@@ -50,8 +54,7 @@ Also unreleased (2026-12-16): movable and lockable window, tall panel on small e
   because root must never run code from a user-writable folder.
 - **Private data stays out of the repo.** Medication data lives in `DASH_HEALTH` (a folder outside the
   repo); the repo ships only fake examples. Prompts that mention medication are dropped before they reach
-  `claude -p`. The refill message generator (`reasons.py`) only uses facts the user entered and returns nothing
-  when there are none; it never invents a reason.
+  `claude -p`.
 - **Reads, not pushes, where it matters:** the hardware tab reads `/sys` and `/proc` directly (no root, no
   `sensors`) and only runs while the tab is showing.
 - **Public history is clean.** Every commit uses the GitHub no-reply address. Never squash-merge through the

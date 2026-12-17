@@ -5,6 +5,10 @@
 - **Movable window:** drag the top bar to move it, **lock** to hold it in place, double-click the bar to go back
   to the corner. The spot is remembered per screen and resolution (`placement.py`, `window.json`).
 - Small external screens (under 1000 px tall) now get the tall panel; only small built-in laptop panels stay short.
+- **Meds:** removed the early-refill request ("request sooner" button, `reasons.py`, `trips.csv`, holiday and
+  trip notes). The pane keeps the fill day, the earliest day the pharmacy may fill, and **filled today**.
+- **Bills:** optional `start` column in `subscriptions.csv`: a repeating bill has no due dates before that day.
+  Use it with a `once` row when one month's payment is moved (an extension).
 
 ## v1.3.0 — Mark I.3: AI Usage (2026-12)
 
