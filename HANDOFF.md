@@ -21,6 +21,7 @@ scripted release flow (`RELEASING.md`, `tools/release.sh`).
 - The early-refill request feature is gone (`reasons.py`, `trips.csv`, the "request sooner" button); Meds
   keeps the fill day, the earliest fill day and **filled today**. Do not bring it back.
 
+**v1.4.0 is public** (pushed and released 2026-12-16 with `tools/release.sh`).
 Tests: `python3 -m unittest discover tests` (60 at the time of writing).
 
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
