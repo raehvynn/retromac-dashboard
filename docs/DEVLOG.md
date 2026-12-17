@@ -2,7 +2,7 @@
 
 Newest first. Release notes with the details live on the GitHub releases page and in `CHANGELOG.md`.
 
-## 2026-12-16: movable, lockable window
+## 2026-12-16: Mark I.4 (v1.4.0), movable, lockable window
 Drag the top bar, lock it, double-click to reset. A 1366x768 external screen used to get the short laptop
 layout and left a gap; only small built-in panels use it now.
 

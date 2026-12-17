@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## v1.4.0 — Mark I.4: Movable Window (2026-12)
 
 - **Movable window:** drag the top bar to move it, **lock** to hold it in place, double-click the bar to go back
   to the corner. The spot is remembered per screen and resolution (`placement.py`, `window.json`).
 - Small external screens (under 1000 px tall) now get the tall panel; only small built-in laptop panels stay short.
+- **Codex in the AI tab:** token use for today / 7 / 30 days by model, the 14-day trend and the latest plan limits,
+  next to Claude Code. Read from Codex's local session logs (`DASH_CODEX_HOME`, default `CODEX_HOME` or `~/.codex`);
+  only usage numbers are kept, never message text.
 - **Meds:** removed the early-refill request ("request sooner" button, `reasons.py`, `trips.csv`, holiday and
   trip notes). The pane keeps the fill day, the earliest day the pharmacy may fill, and **filled today**.
 - **Bills:** optional `start` column in `subscriptions.csv`: a repeating bill has no due dates before that day.

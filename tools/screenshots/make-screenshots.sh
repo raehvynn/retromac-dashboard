@@ -13,7 +13,7 @@ python3 "$HERE/mkdemo.py" "$TMP"
 # collect with the demo folders only; a throwaway HOME hides your real config.env
 env HOME="$TMP/home" DASH_TASKS="$TMP/tasks.md" DASH_PROJECTS="$TMP/projects" DASH_MONEY="$TMP/money" \
     DASH_MEMORY_DIR="$TMP/memory" DASH_HEALTH="$TMP/health" DASH_ORAGE="$TMP/none.ics" \
-    DASH_REVIEWS="$TMP/none" DASH_TRANSCRIPTS="$TMP/transcripts" \
+    DASH_REVIEWS="$TMP/none" DASH_TRANSCRIPTS="$TMP/transcripts" DASH_CODEX_HOME="$TMP/codex" \
     /usr/bin/python3 "$ROOT/collect.py" > "$TMP/data.json"
 
 # a live hardware sample with some history for the sparklines, shown with the stock fan curve

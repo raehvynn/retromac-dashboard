@@ -4,7 +4,7 @@ Read this first when you (or a coding agent) pick the project up. `AGENTS.md` sa
 what the rules are; this file says **what state it is in and what to do next**. Update it at the end of
 every working session. The history of how it got here is in `docs/DEVLOG.md`.
 
-## State (v1.3.0, "Mark I.3: AI Usage")
+## State (v1.4.0, "Mark I.4: Movable Window")
 
 Shipped and public: tasks, repos, bills, accounts, calendar, weekly reviews, optional Claude sync (Mark I),
 the optional **Meds pane** (v1.1.0), the **Hardware tab + fan control** (v1.2.0), and the **frozen-window
@@ -12,18 +12,16 @@ watchdog**, all-tab screenshots and the developer setup (v1.2.1), the **fix for 
 **AI tab** (v1.3.0: Claude plan left from Claude Code's status line, token use by model, AI plan costs) with the
 scripted release flow (`RELEASING.md`, `tools/release.sh`).
 
-**v1.3.0 is public** (pushed and released 2026-12-11 with `tools/release.sh`). Optional next: a Dev update entry for Mark I.3 on the deadlevel-site card. Tests: `python3 -m unittest discover tests` (59 at the time of writing).
+**v1.4.0 (Mark I.4: Movable Window)** adds:
+- A movable, lockable window and the tall panel on small external screens (`placement.py`).
+- Codex in the AI tab. It reads active and archived local rollouts from `DASH_CODEX_HOME` (defaults to
+  `CODEX_HOME` or `~/.codex`) and caches token counts by model and date. Plan windows come from the latest
+  Codex rate-limit snapshot. An elapsed window waits for a fresh reading before showing a remaining percentage.
+- An optional `start` column in `subscriptions.csv`.
+- The early-refill request feature is gone (`reasons.py`, `trips.csv`, the "request sooner" button); Meds
+  keeps the fill day, the earliest fill day and **filled today**. Do not bring it back.
 
-The working tree adds Codex to the AI tab. It reads active and archived local rollouts from
-`DASH_CODEX_HOME` (defaults to `CODEX_HOME` or `~/.codex`) and caches token counts by model and date.
-Plan windows come from the latest Codex rate-limit snapshot. An elapsed window waits for a fresh
-reading before showing a remaining percentage.
-
-Also unreleased (2026-12-15): the early-refill request feature is gone (`reasons.py`, `trips.csv`, the
-"request sooner" button); Meds keeps the fill day, the earliest fill day and **filled today**. Do not bring it
-back. Bills gained an optional `start` column in `subscriptions.csv`.
-
-Also unreleased (2026-12-16): movable and lockable window, tall panel on small external screens (`placement.py`).
+Tests: `python3 -m unittest discover tests` (60 at the time of writing).
 
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
 

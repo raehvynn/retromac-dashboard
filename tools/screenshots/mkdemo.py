@@ -139,4 +139,27 @@ json.dump({"as_of": now - 240, "model": "opus 5.5",
 os.makedirs(os.path.join(D, "home", ".claude"))
 json.dump({"statusLine": {"type": "command", "command": "python3 -I aiusage.py --statusline"}},
           open(os.path.join(D, "home", ".claude", "settings.json"), "w"))
+
+# Codex: one made-up session log per day, with a plan-limit snapshot in each token event
+total = 0
+for back in range(13, -1, -1):
+    day = dt.datetime.combine(today - dt.timedelta(days=back), dt.time(0, 0)).astimezone(dt.timezone.utc)
+    cdir = os.path.join(D, "codex", "sessions", day.strftime("%Y"), day.strftime("%m"), day.strftime("%d"))
+    os.makedirs(cdir, exist_ok=True)
+    with open(os.path.join(cdir, "rollout-demo-%d.jsonl" % back), "w") as f:
+        total = 0
+        for model, count in (("gpt-5-codex", (back * 5) % 9 + 6), ("gpt-5-mini", back % 4 + 2)):
+            ts = day.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            f.write(json.dumps({"type": "turn_context", "timestamp": ts, "payload": {"model": model}}) + "\n")
+            for i in range(count):
+                last = {"input_tokens": 42000, "cached_input_tokens": 36000, "output_tokens": 700 + i * 90}
+                last["total_tokens"] = last["input_tokens"] + last["output_tokens"]
+                total += last["total_tokens"]
+                f.write(json.dumps({"type": "event_msg", "timestamp": ts, "payload": {
+                    "type": "token_count",
+                    "info": {"total_token_usage": {"total_tokens": total}, "last_token_usage": last},
+                    "rate_limits": {"limit_id": "codex",
+                                    "primary": {"window_minutes": 300, "used_percent": 27, "resets_at": now + 3 * 3600},
+                                    "secondary": {"window_minutes": 10080, "used_percent": 34,
+                                                  "resets_at": now + 5 * 86400}}}}) + "\n")
 print("demo data built in", D)

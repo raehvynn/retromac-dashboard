@@ -1,16 +1,17 @@
-# RetroMac Dashboard — Mark I.3
+# RetroMac Dashboard — Mark I.4
 
 An always-on, terminal-style window for the corner of your Linux desktop. It
 starts at login and shows everything you have going on in one place: your task
 list, git repos, bills, account balances, a calendar, a live view of the machine's temperatures
-and fans, and how much of your Claude plan is left.
+and fans, and how much of your Claude and Codex plans is left. Drag it where you
+want it and lock it in place.
 
 <table>
 <tr>
 <td align="center"><img src="docs/screenshot.png" width="172" alt="List tab with example data: accounts, meds, bills, tasks, projects"><br><sub><b>list</b></sub></td>
 <td align="center"><img src="docs/screenshot-calendar.png" width="172" alt="Calendar tab: month grid with bills, tasks, refills and commits"><br><sub><b>calendar</b></sub></td>
 <td align="center"><img src="docs/screenshot-hardware.png" width="172" alt="Hardware tab: fans, fan control, temperatures"><br><sub><b>hardware</b></sub></td>
-<td align="center"><img src="docs/screenshot-ai.png" width="172" alt="AI tab: Claude plan left, Claude Code token use by model, AI plan costs"><br><sub><b>ai</b></sub></td>
+<td align="center"><img src="docs/screenshot-ai.png" width="172" alt="AI tab: Claude and Codex plan limits, token use by model, AI plan costs"><br><sub><b>ai</b></sub></td>
 <td align="center"><img src="docs/screenshot-help.png" width="172" alt="Help tab: the one-screen guide"><br><sub><b>help</b></sub></td>
 </tr>
 </table>
@@ -31,6 +32,7 @@ no animation, software rendering, refreshes once a minute.
 - **Calendar tab**: month grid with bills, reminders, due tasks (`@12-16`), refills, ticked items and commits
 - **Hardware tab**: live temperatures, fan speed, CPU, memory, swap, disk and battery with small history sparklines, plus the machine's specs. It reads `/sys` and `/proc` directly and only refreshes while the tab is showing
 - **Fan control** (Apple laptops running `mbpfan`; one-time `./install-fan-helper.sh`): presets `cool` / `balanced` / `quiet` / `max` and a **minimum fan speed** slider. `mbpfan` stays in charge, so the fan still ramps up when it is hot and is at full speed by 80 °C
+- **Movable**: drag the top bar, click **lock** to hold it in place, double-click the bar to send it back to its corner. The spot is remembered per screen and resolution
 - **Self-healing**: if the window ever stops answering (a rare WebKit hang) it restarts itself after about a minute and logs why
 - **Help tab**: the one-screen version of the guide
 
@@ -93,6 +95,7 @@ environment variable with the same name wins). `config.example.env` lists every 
 | `DASH_MONEY` | `~/projects/money` | `subscriptions.csv` + `accounts.csv` (starters in `examples/money/`) |
 | `DASH_MEMORY_DIR` | `~/.claude/memory` | Claude Code memory folder |
 | `DASH_TRANSCRIPTS` | `~/.claude/projects` | Claude Code session logs (read by sync and the AI tab) |
+| `DASH_CODEX_HOME` | `CODEX_HOME` or `~/.codex` | Codex session logs (AI tab) |
 | `DASH_ORAGE` | `~/.local/share/orage/orage.ics` | Orage calendar |
 | `DASH_REVIEWS` | `~/documents/weekly-reviews` | Where weekly reviews go |
 | `DASH_TITLE` | `retromac://dashboard` | Text in the top bar |
