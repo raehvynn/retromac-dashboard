@@ -26,6 +26,7 @@ in `~/documents/weekly-reviews` (weekly.py).
 | `collect.py`            | Data layer. Builds one JSON blob from tasks.md (`@MM-DD` due dates), git repos in `~/dev/projects`, status files, the memory index, and `~/projects/money` (subscriptions.csv = all bills incl. `once`, optional `file` column; hand-typed `accounts.csv`), the Orage calendar (`~/.local/share/orage/orage.ics`, `DASH_ORAGE`), and a `calendar` block (bills, reminders, due/done tasks, commits per day, 2 months back to 3 ahead). Never reads money/bills.ics: it's generated from the CSV, reading it double-counts. `--once` prints it. `DASH_MONEY=<dir>` points it at another money folder (for tests). |
 | `dashboard.html`        | The UI: list, calendar, hardware, ai and help tabs (help is a static `<template>`) (view kept in localStorage). Pure render of the JSON (`render(data)`), no network, no animation. The panel must stay opaque: WebKit's software renderer doesn't clear old frames, so a see-through panel shows the previous tab through it. Built with `textContent` only. |
 | `dashboard.py`          | GTK3 + WebKit2 window. Placement, refresh timer (60 s, worker thread), click-to-open. |
+| `placement.py`          | Default size/corner per screen, plus the dragged spot and lock (`~/.config/retromac-dashboard/window.json`). Stdlib only. The window manager does the move (`begin_move_drag`); dashboard.py saves once the button is up. |
 | `taskedit.py`           | Tick/untick and delete for one task line, sent from dashboard clicks. Checks line number + text before editing; deleted lines go to `tasks-trash.md`. |
 | `sync.py`               | Reconciles tasks.md with recent activity (git commits, changed memory notes, prompts typed into Claude Code) via headless `claude -p --model sonnet --tools ""`. Skips the call when nothing is new. Refuses answers that drop an open item, aborts if tasks.md changed mid-run, backs up to `~/.cache/retromac-dashboard/backups`, logs to `sync-log.md`. Run by the top-bar button and every `DASH_SYNC_HOURS` (default 4), only when `DASH_CLAUDE=1`. |
 | `weekly.py`             | Weekly review: last finished week (Mon-Sun) -> `~/documents/weekly-reviews/<year>/<monday>-week-<nn>.md` + `README.md` index. Same activity sources as sync.py plus ticked items, sync-log, trash, bills; `claude -p` writes the summary, the raw lists are appended. The dashboard runs it when last week's file is missing (30-min check, 6-h retry). `DASH_REVIEWS` overrides the folder. |
@@ -75,7 +76,7 @@ in `~/documents/weekly-reviews` (weekly.py).
 - HDMI-1 is 1920x1080 at +1280+0, LVDS-1 is 1280x800 at +0+0. Conky sits
   top-right of LVDS-1 (about 200x220, 40 px gap), so the laptop fallback goes
   bottom-right.
-- Layout follows screen size (height >= 1000 means the tall panel).
+- Tall panel on external screens and anything >= 1000 px tall; short panel on small built-in ones (`placement.py`).
 
 ## Debugging
 

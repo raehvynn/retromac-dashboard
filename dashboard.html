@@ -44,6 +44,10 @@
     text-shadow: 0 0 6px rgba(94, 242, 160, 0.35);
     flex: none;
   }
+  .bar { cursor: move; user-select: none; -webkit-user-select: none; }
+  .bar.locked { cursor: default; }
+  .lock { cursor: pointer; color: var(--dim); text-shadow: none; margin-right: 12px; }
+  .lock:hover, .bar.locked .lock { color: var(--accent); }
   .bar .clock { color: var(--dim); text-shadow: none; }
   .scroll {
     flex: 1; overflow-y: auto; padding: 6px 14px 10px;
@@ -198,7 +202,7 @@
 </head>
 <body>
 <div class="panel">
-  <div class="bar"><span id="title">retromac://dashboard</span><span class="sync" id="sync" title="sync tasks with recent work">⟳ sync</span><span class="clock" id="clock"></span></div>
+  <div class="bar" id="bar"><span id="title">retromac://dashboard</span><span class="sync" id="sync" title="sync tasks with recent work">⟳ sync</span><span class="lock" id="lock">lock</span><span class="clock" id="clock"></span></div>
   <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="hw">hardware</span><span class="tab" data-view="ai">ai</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
   <div class="scroll" id="root"><div class="empty">loading…</div></div>
   <!-- help tab: static text, cloned into the page. data-open="key" makes a name
@@ -208,6 +212,7 @@
     <div class="hp">Your list is <a data-open="tasks">tasks.md</a>. Edit it in any editor; this window re-reads it every minute.</div>
     <div class="hp"><b>[ ]</b> tick or untick · <b>×</b> twice to delete (kept in tasks-trash.md) · click a row to open its file, folder or repo.</div>
     <div class="hp"><b>⟳ sync</b> asks Claude to tick finished work and add new items from your commits, notes and prompts. Runs every 4 h on its own. Off until you turn it on (<b>--claude on</b>).</div>
+    <div class="hp"><b>move it</b>: drag the top bar. <b>lock</b> holds it in place, double-click the bar to put it back in the corner.</div>
     <div class="hp"><b>bills</b> come from <a data-open="money">subscriptions.csv</a> and the Orage calendar (category <b>bills</b>). Click one to open its statement.</div>
     <div class="hp"><b>reviews</b>: every Monday, last week gets written up in <a data-open="reviews">weekly-reviews</a> (needs <b>--claude on</b>).</div>
 
@@ -1061,6 +1066,28 @@ python3 collect.py --once           raw data</pre>
     if (syncInfo && syncInfo.state === "running") return;
     post("sync", "go");
   });
+
+  // Top bar: drag to move, double-click for the default corner, lock to hold it in place.
+  // The window manager does the moving; the page only says when a drag starts.
+  var bar = document.getElementById("bar"), lockBtn = document.getElementById("lock"), press = null;
+  function setLock(on) {
+    bar.classList.toggle("locked", on);
+    lockBtn.textContent = on ? "locked" : "lock";
+    lockBtn.title = on ? "locked in place: click to unlock" : "click to lock the window in place";
+    bar.title = on ? "" : "drag to move, double-click to put it back in the corner";
+  }
+  function onButton(e) { return e.target.id === "sync" || e.target.id === "lock"; }
+  bar.addEventListener("mousedown", function (e) {
+    press = e.button === 0 && !onButton(e) && !bar.classList.contains("locked") ? { x: e.screenX, y: e.screenY } : null;
+  });
+  document.addEventListener("mousemove", function (e) {
+    if (!press) return;
+    if (!(e.buttons & 1)) { press = null; return; }
+    if (Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) > 4) { press = null; post("win", "drag"); }
+  });
+  document.addEventListener("mouseup", function () { press = null; });
+  bar.addEventListener("dblclick", function (e) { if (!onButton(e)) post("win", "reset"); });
+  lockBtn.addEventListener("click", function () { post("win", "lock"); });
 
   function toast(msg) {
     var f = document.getElementById("syncfoot");

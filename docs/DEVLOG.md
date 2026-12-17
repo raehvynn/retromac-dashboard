@@ -2,6 +2,10 @@
 
 Newest first. Release notes with the details live on the GitHub releases page and in `CHANGELOG.md`.
 
+## 2026-12-16: movable, lockable window
+Drag the top bar, lock it, double-click to reset. A 1366x768 external screen used to get the short laptop
+layout and left a gap; only small built-in panels use it now.
+
 ## 2026-12-12 — Codex usage
 
 The AI tab reads Codex token counts and rate-limit snapshots from active and archived local session logs.

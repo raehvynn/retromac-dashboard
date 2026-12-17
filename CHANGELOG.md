@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Movable window:** drag the top bar to move it, **lock** to hold it in place, double-click the bar to go back
+  to the corner. The spot is remembered per screen and resolution (`placement.py`, `window.json`).
+- Small external screens (under 1000 px tall) now get the tall panel; only small built-in laptop panels stay short.
+
 ## v1.3.0 — Mark I.3: AI Usage (2026-12)
 
 - **New `ai` tab** (`aiusage.py`): how much of your Claude plan is left (5-hour and 7-day limits with reset

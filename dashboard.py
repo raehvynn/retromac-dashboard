@@ -45,6 +45,7 @@ import collect  # noqa: E402
 import config  # noqa: E402
 import hardware  # noqa: E402
 import meds  # noqa: E402
+import placement  # noqa: E402
 import reasons  # noqa: E402
 import sync  # noqa: E402
 import taskedit  # noqa: E402
@@ -56,9 +57,6 @@ PAGE = os.path.join(HERE, "dashboard.html")
 LOCK = os.path.join(HOME, ".cache", "retromac-todolist-dashboard.lock")
 
 PREFERRED = config.get("DASH_PREFERRED", "")  # monitor name, e.g. HDMI-1; empty = the biggest screen
-MARGIN = 24
-HDMI_SIZE = (460, 980)      # width, max height on the big screen
-LAPTOP_SIZE = (400, 470)    # fallback: bottom-right, below conky's top-right widget
 SYNC_HOURS = float(config.get("DASH_SYNC_HOURS", "4"))
 # While the hardware tab is open the readout refreshes this often (seconds). It stops when you leave the tab.
 try:
@@ -106,26 +104,27 @@ def biggest_monitor(display):
     return max(mons, key=lambda m: m.get_geometry().width * m.get_geometry().height)
 
 
-def pick_geometry(display, forced=None):
-    """Return (x, y, w, h, monitor_name) for the window."""
+def _area(mon):
+    a = mon.get_workarea()  # excludes panels
+    return a.x, a.y, a.width, a.height
+
+
+def pick_geometry(display, forced=None, spot=None):
+    """Return (x, y, w, h, monitor_name) for the window. spot = where the user dragged it, if anywhere."""
+    if spot and (not forced or forced == spot["monitor"]):
+        mon = find_monitor(display, spot["monitor"])
+        g = mon.get_geometry() if mon else None
+        if g and (g.width, g.height) == (spot["screen_w"], spot["screen_h"]):
+            rect = (g.x + spot["x"], g.y + spot["y"], spot["w"], spot["h"])
+            return placement.clamp(rect, _area(mon)) + (spot["monitor"],)
     mon = find_monitor(display, forced) if forced else None
     if mon is None and PREFERRED:
         mon = find_monitor(display, PREFERRED)
     if mon is None:
         # the biggest screen (an external one when plugged in, else the laptop)
         mon = biggest_monitor(display) or display.get_primary_monitor() or display.get_monitor(0)
-    area = mon.get_workarea()  # excludes panels
     name = mon.get_model() or "?"
-    # layout follows the screen size, not its name: tall panel on a big
-    # screen, small bottom-right panel on the laptop (conky owns its top-right)
-    on_big = mon.get_geometry().height >= 1000
-    want_w, want_h = HDMI_SIZE if on_big else LAPTOP_SIZE
-    w = min(want_w, area.width - 2 * MARGIN)
-    h = min(want_h, area.height - 2 * MARGIN)
-    x = area.x + area.width - w - MARGIN
-    # big screen: hug the top; laptop: hug the bottom (conky owns the top-right)
-    y = area.y + MARGIN if on_big else area.y + area.height - h - MARGIN
-    return x, y, w, h, name
+    return placement.default_rect(name, mon.get_geometry().height, _area(mon)) + (name,)
 
 
 # ----------------------------------------------------------------- window
@@ -141,7 +140,11 @@ class Dashboard:
         self.refresh_seconds = refresh_seconds
 
         display = Gdk.Display.get_default()
-        self.x, self.y, self.w, self.h, mon_name = pick_geometry(display, forced_monitor)
+        self.forced_monitor = forced_monitor
+        self.place = placement.load()
+        self.dragging = False
+        self.drop_timer = None
+        self.x, self.y, self.w, self.h, mon_name = pick_geometry(display, forced_monitor, self.place["spot"])
 
         win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
         win.set_title("retromac-dashboard")
@@ -161,6 +164,7 @@ class Dashboard:
         if visual is not None and screen.is_composited():
             win.set_visual(visual)
         win.connect("destroy", Gtk.main_quit)
+        win.connect("configure-event", self.on_configure)
         self.win = win
 
         settings = WebKit2.Settings()
@@ -181,6 +185,8 @@ class Dashboard:
         ucm.connect("script-message-received::fan", self.on_fan_message)
         ucm.register_script_message_handler("meds")
         ucm.connect("script-message-received::meds", self.on_meds_message)
+        ucm.register_script_message_handler("win")
+        ucm.connect("script-message-received::win", self.on_win_message)
         ucm.register_script_message_handler("sync")
         ucm.connect("script-message-received::sync", lambda *a: self.start_sync(manual=True))
 
@@ -214,10 +220,76 @@ class Dashboard:
         self.win.move(self.x, self.y)
         return False
 
+    @staticmethod
+    def _pointer():
+        """(x, y, left button down) of the mouse, in root coordinates."""
+        dev = Gdk.Display.get_default().get_default_seat().get_pointer()
+        _win, x, y, mask = Gdk.get_default_root_window().get_device_position(dev)
+        return x, y, bool(mask & Gdk.ModifierType.BUTTON1_MASK)
+
+    def on_win_message(self, ucm, js_result):
+        """"drag" (top bar pulled), "lock" (toggle) or "reset" (double-click: back to the corner)."""
+        try:
+            action = self._msg_text(js_result)
+        except Exception:
+            return
+        if action == "lock":
+            self.place["locked"] = not self.place["locked"]
+            self._save_place()
+            self._js("setLock(%s)" % json.dumps(self.place["locked"]))
+        elif self.place["locked"]:
+            return
+        elif action == "drag":
+            x, y, down = self._pointer()
+            if down:  # already released = the window would stick to the mouse
+                self.dragging = True
+                self.win.begin_move_drag(1, x, y, Gdk.CURRENT_TIME)
+        elif action == "reset":
+            self.dragging = False
+            self.place["spot"] = None
+            self._save_place()
+            rect = pick_geometry(Gdk.Display.get_default(), self.forced_monitor)
+            self.x, self.y, self.w, self.h = rect[:4]
+            self.win.set_size_request(self.w, self.h)
+            self.win.resize(self.w, self.h)
+            self.reposition()
+
+    def on_configure(self, win, event):
+        if self.dragging and not self.drop_timer:
+            self.drop_timer = GLib.timeout_add(300, self.on_drop_check)
+        return False
+
+    def on_drop_check(self):
+        """Runs only during a drag: once the button is up, remember where the window landed."""
+        if self.dragging and self._pointer()[2]:
+            return True
+        self.drop_timer = None
+        if not self.dragging:
+            return False
+        self.dragging = False
+        x, y = self.win.get_position()
+        mon = Gdk.Display.get_default().get_monitor_at_point(x + self.w // 2, y + self.h // 2)
+        g = mon.get_geometry()
+        self.x, self.y, self.w, self.h = placement.clamp((x, y, self.w, self.h), _area(mon))
+        self.win.set_size_request(self.w, self.h)
+        self.win.resize(self.w, self.h)
+        self.reposition()  # pulls it back if part of it was dropped off screen
+        self.place["spot"] = {"monitor": mon.get_model() or "?", "screen_w": g.width, "screen_h": g.height,
+                              "x": self.x - g.x, "y": self.y - g.y, "w": self.w, "h": self.h}
+        self._save_place()
+        return False
+
+    def _save_place(self):
+        try:
+            placement.save(self.place)
+        except OSError as e:
+            self._js("toast(%s)" % json.dumps("position not saved: " + str(e)[:60]))
+
     # -- page <-> python
     def on_load_changed(self, view, event):
         if event == WebKit2.LoadEvent.FINISHED:
             self.loaded = True
+            self._js("setLock(%s)" % json.dumps(self.place["locked"]))
             self.refresh()
             self.push_sync()
 

@@ -19,6 +19,8 @@ The working tree adds Codex to the AI tab. It reads active and archived local ro
 Plan windows come from the latest Codex rate-limit snapshot. An elapsed window waits for a fresh
 reading before showing a remaining percentage.
 
+Also unreleased (2026-12-16): movable and lockable window, tall panel on small external screens (`placement.py`).
+
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
 
 - **Symptom:** the window stopped painting and ignored clicks; one thread spun at ~100% CPU in

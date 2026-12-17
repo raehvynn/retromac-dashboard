@@ -324,9 +324,13 @@ kill $(pgrep -f '^/usr/bin/python3 -I .*/dashboard\.py$')
 (Use that exact command. Running `pkill -f dashboard.py` from a terminal kills
 your own terminal because the command contains the text it's searching for.)
 
-It sits on the biggest screen (or `DASH_PREFERRED`, e.g. `HDMI-1`). On a big
-screen it is a tall panel top-right; on a small laptop screen it is a short
-panel bottom-right, out of the way of desktop widgets like conky.
+It sits on the biggest screen (or `DASH_PREFERRED`, e.g. `HDMI-1`). On an
+external or big screen it is a tall panel top-right; on a small laptop screen it
+is a short panel bottom-right, out of the way of desktop widgets like conky.
+
+**Move it:** drag the top bar. It remembers the spot for that screen and
+resolution. Click **lock** in the top bar to hold it in place (click **locked**
+to unlock). Double-click the bar to put it back in its corner.
 
 ---
 
