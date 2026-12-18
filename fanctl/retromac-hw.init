@@ -1,0 +1,35 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          retromac-hw
+# Required-Start:    $local_fs $syslog kmod
+# Required-Stop:     $local_fs
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: RetroMac dashboard fan curves and hardware settings
+# Description:       Runs /usr/local/sbin/retromac-hw daemon: case and graphics fan curves from
+#                    /etc/retromac-hw.conf, and re-applies the saved power limit, governor and boost.
+### END INIT INFO
+# Installed by install-fan-helper.sh as /etc/init.d/retromac-hw. On stop the graphics fan goes
+# back to the card's own curve.
+DAEMON=/usr/local/sbin/retromac-hw
+PIDFILE=/run/retromac-hw.pid
+[ -x "$DAEMON" ] || exit 0
+case "$1" in
+  start)
+    start-stop-daemon --start --quiet --background --make-pidfile --pidfile "$PIDFILE" \
+      --exec /usr/bin/python3 -- -I "$DAEMON" daemon
+    ;;
+  stop)
+    start-stop-daemon --stop --quiet --retry TERM/10/KILL/5 --pidfile "$PIDFILE" --remove-pidfile
+    ;;
+  restart|force-reload)
+    "$0" stop; "$0" start
+    ;;
+  status)
+    if start-stop-daemon --status --pidfile "$PIDFILE"; then echo "retromac-hw running"; else echo "retromac-hw stopped"; exit 3; fi
+    ;;
+  *)
+    echo "usage: $0 start|stop|restart|status" >&2; exit 2
+    ;;
+esac
+exit 0

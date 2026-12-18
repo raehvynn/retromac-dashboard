@@ -233,6 +233,34 @@ prompt) to turn it on; `--remove` undoes it.
 - The helper installs a polkit rule so *you, at your own desktop* can run only that helper without a
   password. Read `fanctl/retromac-fan` and `fanctl/org.retromac.fan.policy` first.
 
+**Desktop PC controls** (tested on a Ryzen with a Radeon RX 5700, an ASUS X570 board and an NZXT Smart
+Device v2). The same `./install-fan-helper.sh` sees there is no mbpfan and installs the PC helper instead:
+`/usr/local/sbin/retromac-hw`, a small fan service (`/etc/init.d/retromac-hw`, started at boot), its polkit
+rule, and `/etc/retromac-hw.conf` for your choices. It also loads `nct6775` so the motherboard fans and
+temperatures show up. Nothing changes until you click something.
+
+- **case fans** `quiet` / `balanced` / `cool` / `max` follow the hotter of the CPU and the graphics card.
+  `leave` hands them back (they keep their last speed: these fans have no automatic mode of their own).
+- **gpu fan** `auto` is the card's own curve. The presets follow the hotspot temperature; a hotspot of
+  95 C or more always runs the fan flat out, and if the hotspot can't be read the card gets its own curve back.
+- Every curve reaches 100 % by 90 C. Fans go up at once and down slowly, so they don't hunt.
+- **power limit** slider: within the card's own range (for an RX 5700, 75 to 150 W). Lower is cooler and
+  quieter, and costs a little speed.
+- **clocks** `auto` / `low` / `high` and **profile** (default, 3d, powersave, video, vr, compute) are the
+  amdgpu driver's own settings.
+- **boost** on/off and **governor** (whatever the kernel offers) for the CPU.
+- **cpu fan** `quiet` / `balanced` / `cool` / `max` rewrite the five-point curve inside the motherboard's fan
+  chip (the same curve the BIOS Q-Fan page sets). The chip runs it, so it keeps working if the dashboard or the
+  service stops. Every preset is at 100 % by 80 C on the chip's CPU sensor; `bios` puts the BIOS's curve back
+  (saved the first time you pick a preset). The BIOS writes its own curve at every boot, so the service
+  re-applies yours. The CPU header is `pwm2` (ASUS); set `cpu_fan_pwm = N` in `/etc/retromac-hw.conf` for
+  another board. PBO and memory profiles are BIOS settings.
+- **Voltage and clock tuning** for the graphics card is locked by the kernel until you add
+  `amdgpu.ppfeaturemask=0xfff7ffff` to the kernel line and reboot; the tab says which state you're in.
+- When the service stops, the graphics fan goes back to the card's curve and the case fans to 60 %.
+- Choices are re-applied at boot by the service. Read `fanctl/retromac-hw` and `fanctl/retromac-hw.init`
+  first. `--remove` stops the service and deletes all of it.
+
 ## Help tab
 
 Click **help** under the title bar for a one-screen version of this guide: how it
@@ -335,6 +363,7 @@ to unlock). Double-click the bar to put it back in its corner.
 |-----------------------------------|----------|
 | Task doesn't appear               | Check the format above (heading above it? `- [ ]` exact?), then refresh with `kill -HUP ...` |
 | Dashboard isn't there after login | `./install-autostart.sh --status`. Then read `~/.cache/retromac-todolist-dashboard.log` to see what happened on the last start. |
+| Window blanks or flickers on hover | Set `DASH_GPU=1` in `~/.config/retromac-dashboard/config.env` and restart the dashboard. |
 | Window frozen / not answering     | It restarts itself after about a minute (`DASH_HANG_SECONDS`, 0 = off). The log (`~/.cache/retromac-todolist-dashboard.log`, previous run in `.log.prev`) has `watchdog:` lines saying which thread was stuck. Normal `kill` does not work on a frozen window: use `kill -9`. |
 | Want to see the raw data          | `python3 collect.py --once \| python3 -m json.tool` (from the dashboard folder) |
 | Computer running hot              | The dashboard is built to be light (about 0-1% CPU, no animation). If you suspect it, close it with the `kill` command above and see if temps drop. |

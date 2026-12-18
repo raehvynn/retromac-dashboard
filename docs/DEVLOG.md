@@ -2,6 +2,13 @@
 
 Newest first. Release notes with the details live on the GitHub releases page and in `CHANGELOG.md`.
 
+## 2026-12-17: Mark I.5 (v1.5.0), desktop hardware
+The dashboard moved onto a desktop PC (Ryzen, Radeon RX 5700, ASUS X570, NZXT case fans). The hardware tab
+now reads its chips and controls them through a second root helper, `retromac-hw`, plus a small fan service.
+The CPU fan looked BIOS-only until `nct6775` was loaded: the board's fan chip runs its own curve, so the CPU
+fan presets rewrite that curve instead of driving the fan from software, which keeps it safe if the service
+stops. Graphics voltage tuning waits for the kernel's overdrive bit (`amdgpu.ppfeaturemask`).
+
 ## 2026-12-16: Mark I.4 (v1.4.0), movable, lockable window
 Drag the top bar, lock it, double-click to reset. A 1366x768 external screen used to get the short laptop
 layout and left a gap; only small built-in panels use it now.

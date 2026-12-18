@@ -1,0 +1,546 @@
+#!/usr/bin/python3 -I
+"""retromac-hw: fan curves and hardware settings for a desktop PC (the dashboard's hardware tab).
+Runs as root: through pkexec from the dashboard, and as a small service (`daemon`) started at boot.
+
+  retromac-hw case quiet|balanced|cool|max|off     case-fan curve (NZXT Smart Device v2); off = leave them alone
+  retromac-hw gpu-fan auto|quiet|balanced|cool|max  graphics card fan: auto = the card's own curve
+  retromac-hw cpu-fan bios|quiet|balanced|cool|max  CPU fan curve in the motherboard's fan chip (nct67xx)
+  retromac-hw gpu-power <watts>                     graphics card power limit, clamped to what the card allows
+  retromac-hw gpu-clocks auto|low|high              amdgpu performance level
+  retromac-hw gpu-profile default|3d|powersave|video|vr|compute
+  retromac-hw cpu-governor <name>                   one of the kernel's available governors (not userspace)
+  retromac-hw cpu-boost on|off                      CPU boost clocks
+  retromac-hw status | apply | daemon
+
+Safety, by design:
+  * Only fixed words or one clamped number are accepted. Nothing else from the caller is used.
+  * Settings live in /etc/retromac-hw.conf (root-owned, plain key = value). Every value is checked again
+    when it is read, so a bad line is ignored instead of applied.
+  * The fan service runs each curve from a real temperature every 2 s. Any curve reaches 100 % by its
+    max_temp (case fans by 90 C, the graphics fan by 90 C hotspot), and a hotspot of 95 C or more always
+    runs the graphics fan flat out. If the hotspot cannot be read the card gets its own curve back.
+  * When the service stops, the graphics fan goes back to the card's own curve. The case fans have no
+    automatic mode, so they are left at a safe middle speed (60 %).
+  * Power limit: only within the card's own power1_cap_min..power1_cap_max.
+  * CPU fan: the motherboard's fan chip (nct67xx, Smart Fan IV) runs its own 5-point curve in hardware, so
+    it keeps working even if this service stops. Presets rewrite those 5 points only: temperatures rising,
+    speed never falling, at least 20 %, and 100 % by 80 C on the chip's CPU sensor (which reads a few degrees
+    under Tctl). The curve the BIOS wrote is saved once and comes back with `cpu-fan bios`; the BIOS also
+    writes it again at every boot, so the service re-applies your preset at start and checks it every minute.
+
+Installed by install-fan-helper.sh into /usr/local/sbin, owned by root. It is a standalone copy on
+purpose: root must never run code from a user-writable folder.
+"""
+import glob
+import os
+import re
+import signal
+import sys
+import time
+
+CONF = "/etc/retromac-hw.conf"
+HWMON = "/sys/class/hwmon"
+CPUFREQ = "/sys/devices/system/cpu"
+
+# Keep in step with hardware.CASE_PRESETS / GPU_FAN_PRESETS (tests/test_hardware.py checks it).
+# Below low_temp the fan runs at min_pct; it rises in a straight line to 100 % at max_temp.
+CASE_PRESETS = {
+    "quiet":    {"min_pct": 30, "low_temp": 60, "max_temp": 90},
+    "balanced": {"min_pct": 40, "low_temp": 55, "max_temp": 85},
+    "cool":     {"min_pct": 55, "low_temp": 45, "max_temp": 80},
+    "max":      {"min_pct": 100, "low_temp": 30, "max_temp": 31},
+}
+GPU_FAN_PRESETS = {
+    "quiet":    {"min_pct": 25, "low_temp": 65, "max_temp": 90},
+    "balanced": {"min_pct": 30, "low_temp": 55, "max_temp": 85},
+    "cool":     {"min_pct": 40, "low_temp": 45, "max_temp": 80},
+    "max":      {"min_pct": 100, "low_temp": 30, "max_temp": 31},
+}
+# CPU fan: five (temp C, fan %) points for the fan chip's own curve. Keep in step with hardware.CPU_FAN_PRESETS.
+CPU_FAN_PRESETS = {
+    "quiet":    [(45, 25), (60, 35), (70, 55), (76, 80), (80, 100)],
+    "balanced": [(40, 30), (55, 45), (65, 65), (72, 85), (78, 100)],
+    "cool":     [(35, 40), (50, 55), (60, 75), (68, 100), (72, 100)],
+    "max":      [(30, 100), (40, 100), (50, 100), (60, 100), (70, 100)],
+}
+CPU_FAN_CEILING = 80
+CPU_FAN_HEADER = 2            # pwm2 is CPU_FAN on ASUS boards; `cpu_fan_pwm = N` in the conf overrides it
+CPU_FAN_ORIG = "/etc/retromac-hw.cpufan-orig"
+GPU_PROFILES = {"default": "BOOTUP_DEFAULT", "3d": "3D_FULL_SCREEN", "powersave": "POWER_SAVING",
+                "video": "VIDEO", "vr": "VR", "compute": "COMPUTE"}
+GPU_CLOCKS = ("auto", "low", "high")
+CASE_CEILING, GPU_CEILING, GPU_PANIC = 90, 90, 95
+MIN_PCT = 20                  # below this many DC fans stall
+STOP_PCT = 60                 # case fans when the service stops
+TICK = 2.0
+STATIC_KEYS = {"gpu-power": "gpu_power_w", "gpu-clocks": "gpu_clocks", "gpu-profile": "gpu_profile",
+               "cpu-governor": "cpu_governor", "cpu-boost": "cpu_boost"}
+KEYS = ("case_preset", "gpu_fan", "cpu_fan", "cpu_fan_pwm", "gpu_power_w", "gpu_clocks", "gpu_profile", "cpu_governor", "cpu_boost")
+
+
+# ----------------------------------------------------------------- sysfs
+def rd(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def wr(path, value):
+    with open(path, "w") as f:
+        f.write(str(value))
+
+
+def num(path):
+    try:
+        return int(rd(path))
+    except ValueError:
+        return None
+
+
+def hwmon(name, root=""):
+    """Every hwmon folder whose driver has this name."""
+    return [h for h in sorted(glob.glob(root + HWMON + "/hwmon*")) if rd(h + "/name") == name]
+
+
+def temp_by_label(chip, label, root=""):
+    for h in hwmon(chip, root):
+        for f in glob.glob(h + "/temp*_label"):
+            if rd(f) == label:
+                v = num(f.replace("_label", "_input"))
+                if v is not None and 5000 <= v <= 125000:
+                    return v / 1000.0
+    return None
+
+
+def cpu_temp(root=""):
+    return temp_by_label("k10temp", "Tctl", root) or temp_by_label("k10temp", "Tdie", root) \
+        or temp_by_label("zenpower", "Tdie", root)
+
+
+def gpu_dir(root=""):
+    g = hwmon("amdgpu", root)
+    return g[0] if g else None
+
+
+# ---------------------------------------------------------------- config
+def parse(text):
+    """Only known keys with valid values survive; anything else is dropped."""
+    out = {}
+    for ln in (text or "").splitlines():
+        m = re.match(r"^\s*([a-z_]+)\s*=\s*([A-Za-z0-9_]+)\s*(#.*)?$", ln)
+        if m and m.group(1) in KEYS:
+            k, v = m.group(1), m.group(2)
+            if valid(k, v):
+                out[k] = v
+    return out
+
+
+def valid(key, v):
+    if key == "case_preset":
+        return v in CASE_PRESETS or v == "off"
+    if key == "gpu_fan":
+        return v in GPU_FAN_PRESETS or v == "auto"
+    if key == "cpu_fan":
+        return v in CPU_FAN_PRESETS
+    if key == "cpu_fan_pwm":
+        return v in ("1", "2", "3", "4", "5", "6", "7")
+    if key == "gpu_power_w":
+        return v.isdigit() and 10 <= int(v) <= 999
+    if key == "gpu_clocks":
+        return v in GPU_CLOCKS
+    if key == "gpu_profile":
+        return v in GPU_PROFILES
+    if key == "cpu_governor":
+        return bool(re.fullmatch(r"[a-z]{3,20}", v)) and v != "userspace"
+    if key == "cpu_boost":
+        return v in ("on", "off")
+    return False
+
+
+def load():
+    return parse(rd(CONF))
+
+
+def save(cfg):
+    lines = ["# Written by retromac-hw (the dashboard's hardware tab). Absent keys are left alone."]
+    lines += ["%s = %s" % (k, cfg[k]) for k in KEYS if k in cfg]
+    tmp = CONF + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, CONF)
+
+
+# ------------------------------------------------------------------ curves
+def curve(p, t):
+    """Fan % for temperature t under preset p (None = unknown temperature: full speed)."""
+    if t is None:
+        return 100
+    if t <= p["low_temp"]:
+        pct = p["min_pct"]
+    elif t >= p["max_temp"]:
+        pct = 100
+    else:
+        pct = p["min_pct"] + (100 - p["min_pct"]) * (t - p["low_temp"]) / (p["max_temp"] - p["low_temp"])
+    return int(round(max(MIN_PCT, min(100, pct))))
+
+
+def check_points(points):
+    """Refuse any CPU fan curve that is not safe (see the header)."""
+    if len(points) != 5:
+        raise ValueError("a curve needs 5 points")
+    for i, (t, pct) in enumerate(points):
+        if not (20 <= t <= 100 and MIN_PCT <= pct <= 100):
+            raise ValueError("point out of range")
+        if i and (t <= points[i - 1][0] or pct < points[i - 1][1]):
+            raise ValueError("temperatures must rise and speed must not fall")
+    if not any(t <= CPU_FAN_CEILING and pct == 100 for t, pct in points):
+        raise ValueError("refusing: the CPU fan must reach 100 %% by %d C" % CPU_FAN_CEILING)
+
+
+def check_tables():
+    for name, pts in CPU_FAN_PRESETS.items():
+        check_points(pts)
+    for table, ceiling in ((CASE_PRESETS, CASE_CEILING), (GPU_FAN_PRESETS, GPU_CEILING)):
+        for name, p in table.items():
+            if not (MIN_PCT <= p["min_pct"] <= 100 and 20 <= p["low_temp"] < p["max_temp"] <= ceiling):
+                raise ValueError("unsafe preset " + name)
+
+
+def case_channels(root=""):
+    """pwm files of the NZXT Smart Device v2 (all three channels)."""
+    out = []
+    for h in hwmon("nzxtsmart2", root):
+        out += sorted(glob.glob(h + "/pwm[0-9]"))
+    return out
+
+
+def set_case(pct, root=""):
+    for p in case_channels(root):
+        try:
+            wr(p, int(round(pct * 2.55)))
+            if rd(p + "_enable") != "1":
+                wr(p + "_enable", 1)
+        except OSError:
+            pass
+
+
+def gpu_auto(root=""):
+    g = gpu_dir(root)
+    if g and rd(g + "/pwm1_enable") != "2":
+        try:
+            wr(g + "/pwm1_enable", 2)
+        except OSError:
+            pass
+
+
+def set_gpu_fan(pct, root=""):
+    g = gpu_dir(root)
+    if not g:
+        return
+    if rd(g + "/pwm1_enable") != "1":
+        wr(g + "/pwm1_enable", 1)
+    wr(g + "/pwm1", int(round(pct * 2.55)))
+
+
+class Fans:
+    """One step of the fan service. Up at once, down slowly (3 % per tick), so fans do not hunt."""
+    def __init__(self, root=""):
+        self.root, self.case_now, self.gpu_now = root, None, None
+
+    def step(self, cfg):
+        r = self.root
+        cpu = cpu_temp(r)
+        edge = temp_by_label("amdgpu", "edge", r)
+        hot = temp_by_label("amdgpu", "junction", r)
+        case = cfg.get("case_preset", "off")
+        if case in CASE_PRESETS and case_channels(r):
+            temps = [t for t in (cpu, edge) if t is not None]
+            want = curve(CASE_PRESETS[case], max(temps) if temps else None)
+            self.case_now = want if self.case_now is None or want > self.case_now else max(want, self.case_now - 3)
+            set_case(self.case_now, r)
+        else:
+            self.case_now = None
+        gfan = cfg.get("gpu_fan", "auto")
+        if gfan in GPU_FAN_PRESETS and gpu_dir(r):
+            if hot is None:
+                gpu_auto(r)               # cannot see the hotspot: give the card its own curve back
+                self.gpu_now = None
+            else:
+                want = 100 if hot >= GPU_PANIC else curve(GPU_FAN_PRESETS[gfan], hot)
+                self.gpu_now = want if self.gpu_now is None or want > self.gpu_now else max(want, self.gpu_now - 3)
+                set_gpu_fan(self.gpu_now, r)
+        else:
+            gpu_auto(r)                   # writes only if the card is not already on its own curve
+            self.gpu_now = None
+        return self.case_now, self.gpu_now
+
+
+# --------------------------------------------------------------- cpu fan
+def cpu_fan_dir(cfg, root=""):
+    """(hwmon folder, header number) of the motherboard fan chip, or (None, n)."""
+    n = int(cfg.get("cpu_fan_pwm", CPU_FAN_HEADER))
+    for h in sorted(glob.glob(root + HWMON + "/hwmon*")):
+        if rd(h + "/name").startswith("nct6") and os.path.exists("%s/pwm%d_auto_point5_pwm" % (h, n)):
+            return h, n
+    return None, n
+
+
+def read_points(h, n):
+    pts = []
+    for i in range(1, 6):
+        t, p = num("%s/pwm%d_auto_point%d_temp" % (h, n, i)), num("%s/pwm%d_auto_point%d_pwm" % (h, n, i))
+        if t is None or p is None:
+            return None
+        pts.append((t // 1000, int(round(p / 2.55))))
+    return pts
+
+
+def write_points(h, n, points, raw=False):
+    """Write 5 points. raw=True writes saved chip values (temp in m-degrees, pwm 0-255) as they were."""
+    if not raw:
+        check_points(points)
+    # Write hottest-first going up and coolest-first going down, so the chip never holds a falling curve
+    # mid-write; the driver may refuse an out-of-order point, so try both orders.
+    for order in (range(4, -1, -1), range(5)):
+        try:
+            for i in order:
+                t, p = points[i]
+                wr("%s/pwm%d_auto_point%d_temp" % (h, n, i + 1), t if raw else t * 1000)
+                wr("%s/pwm%d_auto_point%d_pwm" % (h, n, i + 1), p if raw else int(round(p * 2.55)))
+            break
+        except OSError:
+            continue
+    else:
+        raise OSError("fan chip refused the curve")
+    if rd("%s/pwm%d_enable" % (h, n)) != "5":
+        wr("%s/pwm%d_enable" % (h, n), 5)        # Smart Fan IV: the chip follows the curve
+
+
+def save_bios_curve(h, n, path=CPU_FAN_ORIG):
+    """Keep the curve the BIOS wrote, once (raw chip values)."""
+    if os.path.exists(path):
+        return
+    raw = []
+    for i in range(1, 6):
+        raw.append("%s %s" % (rd("%s/pwm%d_auto_point%d_temp" % (h, n, i)), rd("%s/pwm%d_auto_point%d_pwm" % (h, n, i))))
+    if all(re.fullmatch(r"\d+ \d+", x) for x in raw):
+        with open(path, "w") as f:
+            f.write("\n".join(raw) + "\n")
+
+
+def bios_curve(path=CPU_FAN_ORIG):
+    pts = []
+    for ln in rd(path).splitlines():
+        m = re.fullmatch(r"(\d+) (\d+)", ln.strip())
+        if m:
+            pts.append((int(m.group(1)), int(m.group(2))))
+    return pts if len(pts) == 5 and all(0 <= p <= 255 and 0 <= t <= 127000 for t, p in pts) else None
+
+
+def apply_cpu_fan(cfg, root="", orig=CPU_FAN_ORIG):
+    """Put the chosen preset on the chip if it is not there already. Returns a problem or None."""
+    name = cfg.get("cpu_fan")
+    if name not in CPU_FAN_PRESETS:
+        return None
+    h, n = cpu_fan_dir(cfg, root)
+    if not h:
+        return "cpu fan: no motherboard fan chip (load nct6775)"
+    want = CPU_FAN_PRESETS[name]
+    if read_points(h, n) == [(t, int(round(int(round(p * 2.55)) / 2.55))) for t, p in want] \
+            and rd("%s/pwm%d_enable" % (h, n)) == "5":
+        return None
+    save_bios_curve(h, n, orig)
+    write_points(h, n, want)
+    return None
+
+
+# ------------------------------------------------------------ static knobs
+def gpu_power_limits(root=""):
+    g = gpu_dir(root)
+    if not g:
+        return None
+    lo, hi = num(g + "/power1_cap_min"), num(g + "/power1_cap_max")
+    if not lo or not hi:
+        return None
+    return lo // 1000000, hi // 1000000
+
+
+def governors(root=""):
+    return [x for x in rd(root + CPUFREQ + "/cpu0/cpufreq/scaling_available_governors").split() if x != "userspace"]
+
+
+def apply_static(cfg, root=""):
+    """Apply the non-fan settings that are in cfg. Returns a list of short problems."""
+    errs = []
+    try:
+        e = apply_cpu_fan(cfg, root)
+        if e:
+            errs.append(e)
+    except (OSError, ValueError) as e:
+        errs.append("cpu fan: %s" % e)
+    g = gpu_dir(root)
+    dev = (g + "/device") if g else None
+    if "gpu_power_w" in cfg and g:
+        lim = gpu_power_limits(root)
+        if lim:
+            w = min(lim[1], max(lim[0], int(cfg["gpu_power_w"])))
+            try:
+                wr(g + "/power1_cap", w * 1000000)
+            except OSError as e:
+                errs.append("power limit: %s" % e.strerror)
+    if "gpu_clocks" in cfg and dev:
+        try:
+            wr(dev + "/power_dpm_force_performance_level", cfg["gpu_clocks"])
+        except OSError as e:
+            errs.append("gpu clocks: %s" % e.strerror)
+    if "gpu_profile" in cfg and dev:
+        want = GPU_PROFILES[cfg["gpu_profile"]]
+        idx = None
+        for ln in rd(dev + "/pp_power_profile_mode").splitlines():
+            m = re.match(r"^\s*(\d+)\s+([A-Z0-9_]+)", ln)
+            if m and m.group(2) == want:
+                idx = m.group(1)
+        if idx is None:
+            errs.append("gpu profile: card has no " + want)
+        else:
+            try:
+                wr(dev + "/pp_power_profile_mode", idx)
+            except OSError as e:
+                errs.append("gpu profile: %s" % e.strerror)
+    if "cpu_governor" in cfg:
+        if cfg["cpu_governor"] not in governors(root):
+            errs.append("governor %s not offered by this kernel" % cfg["cpu_governor"])
+        else:
+            for p in glob.glob(root + CPUFREQ + "/cpufreq/policy*/scaling_governor"):
+                try:
+                    wr(p, cfg["cpu_governor"])
+                except OSError as e:
+                    errs.append("governor: %s" % e.strerror)
+                    break
+    if "cpu_boost" in cfg:
+        b = root + CPUFREQ + "/cpufreq/boost"
+        if os.path.exists(b):
+            try:
+                wr(b, 1 if cfg["cpu_boost"] == "on" else 0)
+            except OSError as e:
+                errs.append("boost: %s" % e.strerror)
+    return errs
+
+
+# -------------------------------------------------------------------- main
+def daemon():
+    check_tables()
+    fans = Fans()
+    stop = []
+    signal.signal(signal.SIGTERM, lambda *a: stop.append(1))
+    signal.signal(signal.SIGINT, lambda *a: stop.append(1))
+    cfg, mtime = load(), None
+    apply_static(cfg)
+    ticks = 0
+    while not stop:
+        try:
+            m = os.stat(CONF).st_mtime if os.path.exists(CONF) else 0
+            if m != mtime:
+                cfg, mtime = load(), m
+            fans.step(cfg)
+            ticks += 1
+            if ticks % 30 == 0:          # about once a minute: put the CPU fan curve back if something reset it
+                apply_cpu_fan(cfg)
+        except Exception:        # never leave the fans stuck low: case flat out, card back to its own curve
+            set_case(100)
+            gpu_auto()
+            fans.case_now = fans.gpu_now = None
+        time.sleep(TICK)
+    gpu_auto()
+    if fans.case_now is not None:
+        set_case(STOP_PCT)
+    return "stopped"
+
+
+def running():
+    for d in glob.glob("/proc/[0-9]*"):
+        try:
+            with open(d + "/cmdline", "rb") as f:
+                args = f.read().split(b"\0")
+        except OSError:
+            continue
+        if b"daemon" in args and any(a.endswith(b"/retromac-hw") for a in args):
+            return True
+    return False
+
+
+def main(argv):
+    if os.geteuid() != 0:
+        raise PermissionError("must run as root (use pkexec)")
+    check_tables()
+    cfg = load()
+    if argv == ["status"]:
+        return " ".join("%s=%s" % (k, cfg[k]) for k in KEYS if k in cfg) + (" service=" + ("on" if running() else "off"))
+    if argv == ["apply"]:
+        errs = apply_static(cfg)
+        return "; ".join(errs) if errs else "ok"
+    if argv == ["daemon"]:
+        return daemon()
+    if len(argv) != 2:
+        raise ValueError("usage: see retromac-hw --help in the file header")
+    cmd, val = argv
+    if cmd == "case" and (val in CASE_PRESETS or val == "off"):
+        cfg["case_preset"] = val
+    elif cmd == "gpu-fan" and (val in GPU_FAN_PRESETS or val == "auto"):
+        cfg["gpu_fan"] = val
+    elif cmd == "cpu-fan" and val == "bios":
+        h, n = cpu_fan_dir(cfg)
+        cfg.pop("cpu_fan", None)
+        save(cfg)
+        orig = bios_curve()
+        if not h:
+            return "cpu fan: no motherboard fan chip"
+        if orig:
+            write_points(h, n, orig, raw=True)
+        return "cpu-fan bios"
+    elif cmd == "cpu-fan" and val in CPU_FAN_PRESETS:
+        cfg["cpu_fan"] = val
+        h, n = cpu_fan_dir(cfg)
+        if not h:
+            raise ValueError("no motherboard fan chip (load nct6775)")
+        save(cfg)
+        err = apply_cpu_fan(cfg)
+        if err:
+            raise RuntimeError(err)
+        return "cpu-fan " + val
+    elif cmd == "gpu-power" and re.fullmatch(r"\d{2,3}", val):
+        lim = gpu_power_limits()
+        if not lim:
+            raise ValueError("this card has no power limit to set")
+        cfg["gpu_power_w"] = str(min(lim[1], max(lim[0], int(val))))
+    elif cmd == "gpu-clocks" and val in GPU_CLOCKS:
+        cfg["gpu_clocks"] = val
+    elif cmd == "gpu-profile" and val in GPU_PROFILES:
+        cfg["gpu_profile"] = val
+    elif cmd == "cpu-governor" and val in governors():
+        cfg["cpu_governor"] = val
+    elif cmd == "cpu-boost" and val in ("on", "off"):
+        cfg["cpu_boost"] = val
+    else:
+        raise ValueError("refusing: %s %s" % (cmd[:20], val[:20]))
+    save(cfg)
+    if cmd in ("case", "gpu-fan"):
+        if not running():
+            return "saved; fan service not running (sudo /etc/init.d/retromac-hw start)"
+        return "%s %s" % (cmd, val)
+    key = STATIC_KEYS[cmd]
+    errs = apply_static({key: cfg[key]})
+    if errs:
+        raise RuntimeError("; ".join(errs))
+    return "%s %s" % (cmd, cfg[key])
+
+
+if __name__ == "__main__":
+    try:
+        print(main(sys.argv[1:]))
+    except Exception as e:  # one line for the dashboard's toast
+        print("error: %s" % e)
+        sys.exit(1)

@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.5.0 — Mark I.5: Desktop Hardware (2026-12)
+
+- **Desktop PC hardware tab:** reads k10temp, amdgpu, jc42 (memory sticks), nct6775 (motherboard) and the
+  NZXT Smart Device v2, and shows graphics load, power, clocks and VRAM. New root helper
+  `fanctl/retromac-hw` with a small fan service: case and graphics fan curves (full speed by 90 °C, graphics
+  fan flat out at a 95 °C hotspot), graphics power limit, clocks and profile, CPU boost and governor.
+  `install-fan-helper.sh` picks mbpfan or the PC helper by itself, and loads `nct6775` for the motherboard fans.
+- **CPU fan presets** (`bios` / `quiet` / `balanced` / `cool` / `max`): rewrite the 5-point curve in the
+  motherboard's fan chip (Smart Fan IV), so it runs in hardware even if the dashboard stops. Always 100 % by
+  80 °C; the BIOS curve is saved once and comes back with `bios`. The service re-applies the preset after boot.
+
+- **`DASH_GPU=1`** draws the window with the GPU. Fixes the window blanking on hover with WebKitGTK 2.54 on a
+  desktop Radeon. Off by default, so old laptops keep software rendering.
+
 ## v1.4.0 — Mark I.4: Movable Window (2026-12)
 
 - **Movable window:** drag the top bar to move it, **lock** to hold it in place, double-click the bar to go back

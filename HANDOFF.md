@@ -4,7 +4,16 @@ Read this first when you (or a coding agent) pick the project up. `AGENTS.md` sa
 what the rules are; this file says **what state it is in and what to do next**. Update it at the end of
 every working session. The history of how it got here is in `docs/DEVLOG.md`.
 
-## State (v1.4.0, "Mark I.4: Movable Window")
+## State (v1.5.0, "Mark I.5: Desktop Hardware")
+
+**v1.5.0** adds the desktop PC hardware tab: sensors for Ryzen/Radeon/X570/NZXT, the `retromac-hw` helper and fan
+service (case, graphics and CPU fan curves, graphics power limit/clocks/profile, CPU boost/governor), and
+`DASH_GPU=1` for desktops whose window blanks on hover. Checked on the reference PC: install, service, case and
+graphics fan presets. **Next:** graphics voltage/clock tuning once `amdgpu.ppfeaturemask=0xfff7ffff` is on the
+kernel line (read `pp_od_clk_voltage` on the real card first); name the other nct6798 fans (3, 4, 5: fan 5
+looks like the chipset fan); a hardware screenshot from the desktop.
+
+### Earlier: v1.4.0, "Mark I.4: Movable Window"
 
 Shipped and public: tasks, repos, bills, accounts, calendar, weekly reviews, optional Claude sync (Mark I),
 the optional **Meds pane** (v1.1.0), the **Hardware tab + fan control** (v1.2.0), and the **frozen-window
@@ -22,7 +31,7 @@ scripted release flow (`RELEASING.md`, `tools/release.sh`).
   keeps the fill day, the earliest fill day and **filled today**. Do not bring it back.
 
 **v1.4.0 is public** (pushed and released 2026-12-16 with `tools/release.sh`).
-Tests: `python3 -m unittest discover tests` (60 at the time of writing).
+Tests: `python3 -m unittest discover tests` (72 at the time of writing).
 
 ## Solved: the frozen window (root cause found 2026-12-09, fixed in v1.2.2)
 
@@ -81,7 +90,7 @@ goes public and get a clear yes, then `PUBLIC_PUSH_OK=1 tools/release.sh publish
 - A thermal alert: flag the top bar when the CPU stays at 95 C or more for a few minutes.
 - Pause the live feed while the window is hidden or the screen is locked.
 - Headless render tests for `dashboard.html` using the screenshot harness.
-- Custom fan curves in the Hardware tab (still through the root helper's clamps).
+- Custom fan curves in the Hardware tab (still through the root helper's clamps). The desktop has presets now.
 
 ## Where things live
 
@@ -90,5 +99,5 @@ goes public and get a clear yes, then `PUBLIC_PUSH_OK=1 tools/release.sh publish
 | Code, tests, docs | this folder (public repo `retromac-dashboard`) |
 | Your tasks, trash, sync log | `tasks.md`, `tasks-trash.md`, `sync-log.md` (git-ignored, local only) |
 | Private data | `DASH_MONEY`, `DASH_HEALTH` folders and `~/.config/retromac-dashboard/config.env` (outside the repo) |
-| Fan helper | `fanctl/` in the repo; installed copy in `/usr/local/sbin/retromac-fan` |
+| Fan helper | `fanctl/` in the repo; installed copy in `/usr/local/sbin/retromac-fan` (MacBook) or `/usr/local/sbin/retromac-hw` + `/etc/init.d/retromac-hw` + `/etc/retromac-hw.conf` (desktop) |
 | Last start's log | `~/.cache/retromac-todolist-dashboard.log` (+ `.log.prev`) |

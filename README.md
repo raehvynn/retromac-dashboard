@@ -1,4 +1,4 @@
-# RetroMac Dashboard — Mark I.4
+# RetroMac Dashboard — Mark I.5
 
 An always-on, terminal-style window for the corner of your Linux desktop. It
 starts at login and shows everything you have going on in one place: your task
@@ -32,6 +32,7 @@ no animation, software rendering, refreshes once a minute.
 - **Calendar tab**: month grid with bills, reminders, due tasks (`@12-16`), refills, ticked items and commits
 - **Hardware tab**: live temperatures, fan speed, CPU, memory, swap, disk and battery with small history sparklines, plus the machine's specs. It reads `/sys` and `/proc` directly and only refreshes while the tab is showing
 - **Fan control** (Apple laptops running `mbpfan`; one-time `./install-fan-helper.sh`): presets `cool` / `balanced` / `quiet` / `max` and a **minimum fan speed** slider. `mbpfan` stays in charge, so the fan still ramps up when it is hot and is at full speed by 80 °C
+- **Desktop PC controls** (same installer): the CPU fan curve (written into the motherboard's fan chip, full speed by 80 °C), temperature curves for the case fans (NZXT Smart Device v2) and the Radeon's fan, the graphics power limit, clocks and profile, CPU boost and governor. Case and graphics curves are at full speed by 90 °C. See [HOW-TO-USE.md](HOW-TO-USE.md#hardware-tab)
 - **Movable**: drag the top bar, click **lock** to hold it in place, double-click the bar to send it back to its corner. The spot is remembered per screen and resolution
 - **Self-healing**: if the window ever stops answering (a rare WebKit hang) it restarts itself after about a minute and logs why
 - **Help tab**: the one-screen version of the guide
@@ -104,6 +105,7 @@ environment variable with the same name wins). `config.example.env` lists every 
 | `DASH_HEALTH` | `~/projects/health` | `meds.csv` for the Meds pane (starter in `examples/health/`) |
 | `DASH_HW_SECONDS` | `4` | Seconds between hardware readings while that tab is open (2 to 30) |
 | `DASH_HANG_SECONDS` | `60` | Restart the window if it stops responding this long (`0` = off) |
+| `DASH_GPU` | `0` | Draw with the GPU; turn on if the window blanks when you hover over it |
 
 Panes with no data just stay empty. Restart the dashboard after changing a path.
 
@@ -115,8 +117,8 @@ documents, never programs or `.desktop` launchers.
 
 Medication data stays in your own folder and is never sent anywhere: prompts that mention it are dropped
 before sync and weekly reviews read them. The fan control installs one small root helper (read
-`fanctl/retromac-fan` first): it only accepts fixed presets or a clamped minimum speed, and
-`./install-fan-helper.sh --remove` undoes it.
+`fanctl/retromac-fan` first, or `fanctl/retromac-hw` on a desktop): it only accepts fixed presets or one
+clamped number, and `./install-fan-helper.sh --remove` undoes it.
 
 The AI tab only reads local files: the plan-limit numbers Claude Code hands its status line, and the token
 counts in its session logs. It never reads or keeps message text and uses no credentials.

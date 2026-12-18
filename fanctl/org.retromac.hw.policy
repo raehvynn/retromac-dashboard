@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>RetroMac Dashboard</vendor>
+  <action id="org.retromac.hw.set">
+    <description>Change fan curves, graphics card power limit, CPU governor or boost</description>
+    <message>Authentication is required to change the hardware settings</message>
+    <defaults>
+      <!-- No password for you at your own desktop; not for remote or inactive sessions.
+           The helper accepts only fixed preset names or one clamped number. -->
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/sbin/retromac-hw</annotate>
+  </action>
+</policyconfig>

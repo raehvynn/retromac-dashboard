@@ -220,7 +220,7 @@
 
     <div class="hp"><b>ai</b> tab shows Claude Code and Codex plan limits, token use and models, plus what your AI plans cost (rows with category <b>ai</b> in <a data-open="money">subscriptions.csv</a>). Run <b>python3 aiusage.py --install</b> once to capture Claude Code limits. Codex usage and limits are read automatically from local session logs.</div>
 
-    <div class="hp"><b>hardware</b> tab: live temperatures, fan speed, CPU, memory, disk and battery, refreshed every few seconds while you are on it (and not at all when you are not). <b>Fan control</b> needs a one-time <b>./install-fan-helper.sh</b>: presets (cool / balanced / quiet / max) move mbpfan's thresholds, the slider sets the lowest fan speed. mbpfan still ramps the fan when it is hot, and full speed is always reached by 80 °C.</div>
+    <div class="hp"><b>hardware</b> tab: live temperatures, fan speed, CPU, memory, disk and battery, refreshed every few seconds while you are on it (and not at all when you are not). <b>Controls</b> need a one-time <b>./install-fan-helper.sh</b>. On a MacBook: presets (cool / balanced / quiet / max) move mbpfan's thresholds, the slider sets the lowest fan speed; mbpfan still ramps the fan when it is hot, and full speed is always reached by 80 °C. On a desktop PC: the CPU fan curve (written into the motherboard's fan chip, 100% by 80 °C; <b>bios</b> puts the BIOS curve back), curves for the case fans and the graphics fan (every curve hits 100% by 90 °C, and a 95 °C graphics hotspot always runs it flat out), the graphics power limit, clocks and profile, CPU boost and governor.</div>
 
     <h2><span>writing tasks</span></h2>
     <pre class="hc">## Project
@@ -707,7 +707,7 @@ python3 collect.py --once           raw data</pre>
   // is not wiped by the next reading. Text only: no innerHTML, no canvas, no animation.
   var lastSample = null, hwCtl = null, hwParts = null, hwDrag = false, hwSend = null;
   var SPARK = "▁▂▃▄▅▆▇█";
-  var GROUP_NAMES = { cpu: "cpu", memory: "memory", chipset: "chipset", battery: "battery", "case": "case", other: "other" };
+  var GROUP_NAMES = { cpu: "cpu", gpu: "graphics", memory: "memory", chipset: "chipset", board: "motherboard", storage: "storage", battery: "battery", "case": "case", other: "other" };
   function spark(vals, lo, hi) {
     var out = "";
     (vals || []).forEach(function (v) {
@@ -739,13 +739,21 @@ python3 collect.py --once           raw data</pre>
     var fl = s.fans || [], h = s.history || {};
     c.appendChild(section("fans", s.cpu_c === null || s.cpu_c === undefined ? undefined : "cpu " + s.cpu_c.toFixed(0) + "°C"));
     fl.forEach(function (f) {
-      var span = f.max - f.min;
-      hwRow(c, f.label, meter(span > 0 ? (f.rpm - f.min) / span : 0, 12), f.rpm + " rpm", f.max && f.rpm >= f.max - 100 ? "warn" : "");
-      c.appendChild(el("div", "sub", "min " + f.min + " · max " + f.max + " · target " + f.target + (f.manual ? " · mbpfan in control" : " · automatic")));
+      var span = f.max - f.min, hasPct = f.pct !== null && f.pct !== undefined;
+      var frac = span > 0 ? (f.rpm - f.min) / span : (hasPct ? f.pct / 100 : 0);
+      hwRow(c, f.label, meter(frac, 12), f.rpm + " rpm", f.max && f.rpm >= f.max - 100 ? "warn" : "");
+      var bits = [];
+      if (hasPct) bits.push(f.pct + "%");
+      if (f.max) bits.push("min " + f.min + " · max " + f.max);
+      if (f.target && f.group !== "gpu") bits.push("target " + f.target);
+      if (f.mode) bits.push(f.mode === "mbpfan" ? "mbpfan in control" : f.mode);
+      if (bits.length) c.appendChild(el("div", "sub", bits.join(" · ")));
     });
     if (!fl.length) c.appendChild(el("div", "empty", "no fan found"));
+    if (s.controls && s.controls.kind === "pc" && !s.controls.board_sensors)
+      c.appendChild(el("div", "sub wrap", "cpu fan: hidden until the motherboard sensor driver (nct6775) loads; ./install-fan-helper.sh loads it"));
     if (h.rpm && h.rpm.length > 2) {
-      c.appendChild(el("div", "sub", "fan  " + spark(h.rpm, 0, fl.length && fl[0].max ? fl[0].max : 6200)));
+      c.appendChild(el("div", "sub", "fan  " + spark(h.rpm, 0, fl.length && fl[0].max ? fl[0].max : (fl.length && !fl[0].max ? 2000 : 6200))));
       c.appendChild(el("div", "sub", "temp " + spark(h.cpu_c, 40, 100)));
       c.appendChild(el("div", "sub", "cpu  " + spark(h.cpu_pct, 0, 100)));
     }
@@ -767,6 +775,14 @@ python3 collect.py --once           raw data</pre>
     c.appendChild(el("div", "sub", "load " + (u.load || []).join(" ") + (u.mhz ? " · " + u.mhz + " MHz" : "") + (u.governor ? " · " + u.governor : "")));
     if (u.mem_total_mb) hwRow(c, "memory", meter(u.mem_used_mb / u.mem_total_mb, 12), gbOf(u.mem_used_mb) + " / " + gbOf(u.mem_total_mb) + " GB", u.mem_used_mb / u.mem_total_mb > 0.9 ? "warn" : "");
     if (u.swap_total_mb) hwRow(c, "swap", meter(u.swap_used_mb / u.swap_total_mb, 12), gbOf(u.swap_used_mb) + " / " + gbOf(u.swap_total_mb) + " GB", u.swap_used_mb > u.swap_total_mb / 2 ? "warn" : "");
+    var g = s.controls && s.controls.gpu;
+    if (g && g.busy_pct !== null && g.busy_pct !== undefined) {
+      hwRow(c, "gpu", meter(g.busy_pct / 100, 12), g.busy_pct.toFixed(0) + "%", g.busy_pct >= 95 ? "warn" : "");
+      c.appendChild(el("div", "sub", [g.power_w !== null ? g.power_w + " W of " + g.cap_w + " W" : "",
+        g.sclk_mhz ? g.sclk_mhz + " MHz" : "", g.mclk_mhz ? "mem " + g.mclk_mhz + " MHz" : "",
+        g.volts ? g.volts.toFixed(3) + " V" : ""].filter(Boolean).join(" · ")));
+      if (g.vram_total_mb) hwRow(c, "vram", meter(g.vram_used_mb / g.vram_total_mb, 12), gbOf(g.vram_used_mb) + " / " + gbOf(g.vram_total_mb) + " GB", g.vram_used_mb / g.vram_total_mb > 0.95 ? "warn" : "");
+    }
     if (u.disk_total_gb) hwRow(c, "disk /", meter(u.disk_used_gb / u.disk_total_gb, 12), u.disk_used_gb.toFixed(0) + " / " + u.disk_total_gb.toFixed(0) + " GB", u.disk_used_gb / u.disk_total_gb > 0.9 ? "warn" : "");
     if (u.uptime_s !== null && u.uptime_s !== undefined) c.appendChild(el("div", "sub", "up " + upText(u.uptime_s)));
 
@@ -835,6 +851,132 @@ python3 collect.py --once           raw data</pre>
     p.note.textContent = fs.helper ? "" : "controls off: run ./install-fan-helper.sh once (asks for your password)";
   }
 
+  // Desktop controls (retromac-hw). Case and graphics fans follow a temperature curve run by the
+  // retromac-hw service; the cpu fan stays on the BIOS curve. Every button sends one fixed word,
+  // the power slider one number: dashboard.py and the root helper both check them.
+  var pcParts = null;
+  function btnRow(c, p, key, label, names, action, shown) {
+    var row = el("div", "row");
+    row.appendChild(el("span", "rname", label));
+    c.appendChild(row);
+    var bar = el("div", "btns");
+    p.btns[key] = {};
+    names.forEach(function (n) {
+      var b = el("span", "btn", "[" + (shown ? shown(n) : n) + "]");
+      b.addEventListener("click", function () {
+        if (!p.off && !b.classList.contains("on")) post("fan", JSON.stringify({ action: action, value: n }));
+      });
+      bar.appendChild(b);
+      p.btns[key][n] = b;
+    });
+    c.appendChild(bar);
+    p.bars.push(bar);
+  }
+  function curveText(pr, what) {
+    if (pr.min_pct >= 100) return "max: always 100%";
+    return pr.name + ": " + pr.min_pct + "% below " + pr.low_temp + "°C, full speed by " + pr.max_temp + "°C " + what;
+  }
+  function buildPcControls(ctl) {
+    var c = el("div"), p = { btns: {}, bars: [], off: true, ctl: ctl };
+    p.head = section("fan control", "");
+    c.appendChild(p.head);
+    if (ctl.case.fans) {
+      btnRow(c, p, "case", "case fans", ["off"].concat(ctl.case_presets.map(function (x) { return x.name; })), "case",
+             function (n) { return n === "off" ? "leave" : n; });
+      p.caseTxt = el("div", "sub wrap"); c.appendChild(p.caseTxt);
+    }
+    if (ctl.gpu_fan.fans) {
+      btnRow(c, p, "gpufan", "gpu fan", ["auto"].concat(ctl.gpu_presets.map(function (x) { return x.name; })), "gpu-fan");
+      p.gpuTxt = el("div", "sub wrap"); c.appendChild(p.gpuTxt);
+    }
+    if (ctl.cpu_fan && ctl.cpu_fan.fans) {
+      btnRow(c, p, "cpufan", "cpu fan", ["bios"].concat(ctl.cpu_fan_presets.map(function (x) { return x.name; })), "cpu-fan");
+      p.cpuTxt = el("div", "sub wrap"); c.appendChild(p.cpuTxt);
+    } else c.appendChild(el("div", "sub wrap", "cpu fan: on the BIOS curve (the motherboard fan chip is not visible)."));
+    if (ctl.gpu) {
+      c.appendChild(section("graphics card", ""));
+      if (ctl.gpu.cap_min_w && ctl.gpu.cap_max_w && ctl.gpu.cap_min_w < ctl.gpu.cap_max_w) {
+        var row = el("div", "row hwslider");
+        row.appendChild(el("span", "rname", "power limit"));
+        p.slider = document.createElement("input");
+        p.slider.type = "range"; p.slider.min = ctl.gpu.cap_min_w; p.slider.max = ctl.gpu.cap_max_w; p.slider.step = 5;
+        row.appendChild(p.slider);
+        p.val = el("span", "pval", "");
+        row.appendChild(p.val);
+        c.appendChild(row);
+        p.slider.addEventListener("input", function () { hwDrag = true; p.val.textContent = p.slider.value + " W"; });
+        p.slider.addEventListener("change", function () {
+          clearTimeout(hwSend);
+          hwSend = setTimeout(function () {
+            hwDrag = false;
+            if (!p.off) post("fan", JSON.stringify({ action: "gpu-power", value: +p.slider.value }));
+          }, 700);
+        });
+        p.capTxt = el("div", "sub"); c.appendChild(p.capTxt);
+      }
+      btnRow(c, p, "clocks", "clocks", ctl.gpu_clock_levels, "gpu-clocks");
+      btnRow(c, p, "profile", "profile", ctl.gpu_profiles, "gpu-profile");
+      p.odTxt = el("div", "sub wrap"); c.appendChild(p.odTxt);
+    }
+    if (ctl.cpu && (ctl.cpu.boost !== null || ctl.cpu.governors.length)) {
+      c.appendChild(section("cpu", ctl.cpu.driver || ""));
+      if (ctl.cpu.boost !== null) btnRow(c, p, "boost", "boost", ["on", "off"], "cpu-boost");
+      if (ctl.cpu.governors.length > 1) btnRow(c, p, "gov", "governor", ctl.cpu.governors, "cpu-governor");
+      c.appendChild(el("div", "sub wrap", "PBO and memory (D.O.C.P.) are set in the BIOS."));
+    }
+    p.note = el("div", "sub wrap soon");
+    c.appendChild(p.note);
+    hwCtl = c; pcParts = p;
+  }
+  function pick(p, key, val) {
+    var set = p.btns[key];
+    if (set) Object.keys(set).forEach(function (n) { set[n].classList.toggle("on", n === val); });
+  }
+  function updatePcControls(ctl) {
+    var p = pcParts;
+    if (!ctl || !p) return;
+    p.off = !ctl.helper;
+    p.bars.forEach(function (b) { b.classList.toggle("off", p.off); });
+    p.head.lastChild.textContent = !ctl.helper ? "helper not installed" : (ctl.service ? "service running" : "service stopped");
+    var find = function (list, n) { return list.filter(function (x) { return x.name === n; })[0]; };
+    pick(p, "case", ctl.case.preset);
+    if (p.caseTxt) {
+      var cp = find(ctl.case_presets, ctl.case.preset);
+      p.caseTxt.textContent = cp ? curveText(cp, "(hotter of cpu and gpu" + (ctl.case.source_c !== null ? ", now " + ctl.case.source_c.toFixed(0) + "°C)" : ")")) :
+        "leave: the case fans keep whatever speed they have";
+    }
+    if (p.cpuTxt) {
+      pick(p, "cpufan", ctl.cpu_fan.preset);
+      var pts = ctl.cpu_fan.curve || [];
+      p.cpuTxt.textContent = (ctl.cpu_fan.preset === "bios" ? "bios: the curve the BIOS wrote" : ctl.cpu_fan.preset) +
+        " · chip now runs " + pts.map(function (x) { return x[0] + "°C " + x[1] + "%"; }).join(" → ") +
+        " · lives in the fan chip, so it keeps working if the dashboard stops";
+    }
+    pick(p, "gpufan", ctl.gpu_fan.preset);
+    if (p.gpuTxt) {
+      var gp = find(ctl.gpu_presets, ctl.gpu_fan.preset);
+      p.gpuTxt.textContent = (gp ? curveText(gp, "hotspot") : "auto: the card's own curve") +
+        (ctl.gpu_fan.hotspot_c !== null ? " · hotspot " + ctl.gpu_fan.hotspot_c.toFixed(0) + "°C" : "") +
+        (gp ? " · 95°C or more: always 100%" : "");
+    }
+    var g = ctl.gpu;
+    if (g) {
+      if (p.slider && !hwDrag && g.cap_w) { p.slider.value = g.cap_w; p.val.textContent = g.cap_w + " W"; }
+      if (p.capTxt) p.capTxt.textContent = "range " + g.cap_min_w + "-" + g.cap_max_w + " W · stock " + g.cap_default_w + " W" + (g.power_w !== null ? " · drawing " + g.power_w + " W" : "");
+      pick(p, "clocks", g.clocks);
+      pick(p, "profile", g.profile);
+      if (p.odTxt) p.odTxt.textContent = g.overdrive ? "clock and voltage tuning is unlocked (pp_od_clk_voltage); not set from here yet" :
+        "voltage and clock tuning: locked. Add amdgpu.ppfeaturemask=0xfff7ffff to the kernel line and reboot to unlock it.";
+    }
+    if (ctl.cpu) { pick(p, "boost", ctl.cpu.boost ? "on" : "off"); pick(p, "gov", ctl.cpu.governor); }
+    p.note.textContent = ctl.helper ? (ctl.service ? "" : "fan curves need the service: sudo /etc/init.d/retromac-hw start") :
+      "controls off: run ./install-fan-helper.sh once (asks for your password)";
+  }
+  function updateControls(s) {
+    if (s.controls && s.controls.kind === "pc") updatePcControls(s.controls);
+    else updateFanControls(s.fan_settings);
+  }
+
   function renderSpecs(root, sp) {
     if (!sp || !sp.cpu) return;
     root.appendChild(section("specs", sp.model || undefined));
@@ -849,11 +991,14 @@ python3 collect.py --once           raw data</pre>
     var s = lastSample || (hw && hw.sample) || null;
     var a = el("div"), b = el("div");
     a.id = "hwa"; b.id = "hwb";
-    if (!hwCtl) buildFanControls();
+    if (!hwCtl && s) {
+      if (s.controls && s.controls.kind === "pc") buildPcControls(s.controls);
+      else if (s.fan_settings) buildFanControls();
+    }
     root.appendChild(a);
-    root.appendChild(hwCtl);
+    if (hwCtl) root.appendChild(hwCtl);
     root.appendChild(b);
-    if (s) { fillFans(a, s); fillRest(b, s); updateFanControls(s.fan_settings); }
+    if (s) { fillFans(a, s); fillRest(b, s); updateControls(s); }
     else a.appendChild(el("div", "empty", "reading sensors…"));
     renderSpecs(root, hw && hw.specs);
   }
@@ -863,7 +1008,7 @@ python3 collect.py --once           raw data</pre>
     lastSample = s;
     if (view !== "hw") return;
     var a = document.getElementById("hwa"), b = document.getElementById("hwb");
-    if (a && b) { fillFans(a, s); fillRest(b, s); updateFanControls(s.fan_settings); }
+    if (a && b && (hwCtl || !(s.controls || s.fan_settings))) { fillFans(a, s); fillRest(b, s); updateControls(s); }
     else if (lastData) render(lastData);
   }
 

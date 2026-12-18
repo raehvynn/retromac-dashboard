@@ -27,9 +27,17 @@ import sys
 import threading
 import time
 
-# Software rendering keeps the HD 3000 (and its thermals) out of it, and
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import config  # noqa: E402
+
+# Software rendering (the default) keeps the HD 3000 (and its thermals) out of it, and
 # avoids the black-background bug WebKit compositing has on transparent windows.
-os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
+# DASH_GPU=1 turns the GPU on: with WebKitGTK 2.54 on an RX 5700, software rendering blanked
+# the window on every small repaint (hovering), and only full GPU compositing fixed it.
+GPU = config.on("DASH_GPU")
+if not GPU:
+    os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
 
 import gi
 
@@ -38,11 +46,8 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
 import billmemory  # noqa: E402
 import collect  # noqa: E402
-import config  # noqa: E402
 import hardware  # noqa: E402
 import meds  # noqa: E402
 import placement  # noqa: E402
@@ -171,7 +176,8 @@ class Dashboard:
         settings.set_enable_webgl(False)
         settings.set_enable_media_stream(False)
         settings.set_enable_developer_extras(False)
-        settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+        policy = WebKit2.HardwareAccelerationPolicy
+        settings.set_hardware_acceleration_policy(policy.ALWAYS if GPU else policy.NEVER)
 
         ucm = WebKit2.UserContentManager()
         ucm.register_script_message_handler("open")
@@ -377,28 +383,53 @@ class Dashboard:
         try:
             msg = json.loads(self._msg_text(js_result))
             action, value = msg.get("action"), msg.get("value")
+            helper = hardware.HELPER
             if action == "preset" and value in hardware.PRESETS:
                 args = ["preset", value]
             elif action == "floor" and 1000 <= int(value) <= 9999:
                 args = ["floor", str(int(value))]
             else:
-                raise ValueError("bad fan request")
+                args = self._pc_request(action, value)   # desktop PC: retromac-hw
+                helper = hardware.PC_HELPER
         except Exception as e:
             self._js("toast(%s)" % json.dumps("not saved: " + str(e)[:80]))
             return
         watchdog.log("fan request: " + " ".join(args))
-        if not os.path.exists(hardware.HELPER):
-            self._js("toast(%s)" % json.dumps("fan helper not installed: run ./install-fan-helper.sh"))
+        if not os.path.exists(helper):
+            self._js("toast(%s)" % json.dumps("hardware helper not installed: run ./install-fan-helper.sh"))
             return
-        threading.Thread(target=self._fan_worker, args=(args,), daemon=True).start()
+        threading.Thread(target=self._fan_worker, args=(helper, args), daemon=True).start()
 
-    def _fan_worker(self, args):
+    @staticmethod
+    def _pc_request(action, value):
+        """Desktop requests: fixed words or one bounded number. retromac-hw checks them all again."""
+        value = str(value)
+        if action == "case" and (value in hardware.CASE_PRESETS or value == "off"):
+            return ["case", value]
+        if action == "gpu-fan" and (value in hardware.GPU_FAN_PRESETS or value == "auto"):
+            return ["gpu-fan", value]
+        if action == "cpu-fan" and (value in hardware.CPU_FAN_PRESETS or value == "bios"):
+            return ["cpu-fan", value]
+        if action == "gpu-power" and value.isdigit() and 10 <= int(value) <= 999:
+            return ["gpu-power", str(int(value))]
+        if action == "gpu-clocks" and value in hardware.GPU_CLOCKS:
+            return ["gpu-clocks", value]
+        if action == "gpu-profile" and value in hardware.GPU_PROFILES:
+            return ["gpu-profile", value]
+        if action == "cpu-governor" and value in hardware.cpu_status()["governors"]:
+            return ["cpu-governor", value]
+        if action == "cpu-boost" and value in ("on", "off"):
+            return ["cpu-boost", value]
+        raise ValueError("bad hardware request")
+
+    def _fan_worker(self, helper, args):
         try:
-            r = subprocess.run(["pkexec", hardware.HELPER] + args, capture_output=True, text=True, timeout=45)
+            r = subprocess.run(["pkexec", helper] + args, capture_output=True, text=True, timeout=45)
             out = (r.stdout.strip() or r.stderr.strip() or "no answer")[:80]
-            note = ("fan: " + out) if r.returncode == 0 else ("fan not changed: " + out)
+            tag = args[0] if args[0] not in ("preset", "floor") else "fan"
+            note = (tag + ": " + out) if r.returncode == 0 else (tag + " not changed: " + out)
         except (OSError, subprocess.SubprocessError) as e:
-            note = "fan not changed: " + str(e)[:60]
+            note = "not changed: " + str(e)[:60]
         watchdog.log("fan result: " + note)
         GLib.idle_add(self._fan_done, note)
 
