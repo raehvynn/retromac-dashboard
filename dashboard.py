@@ -53,6 +53,7 @@ import meds  # noqa: E402
 import placement  # noqa: E402
 import sync  # noqa: E402
 import taskedit  # noqa: E402
+import taskpair  # noqa: E402
 import watchdog  # noqa: E402
 import weekly  # noqa: E402
 
@@ -186,6 +187,8 @@ class Dashboard:
         ucm.connect("script-message-received::task", self.on_task_message)
         ucm.register_script_message_handler("view")
         ucm.connect("script-message-received::view", self.on_view_message)
+        ucm.register_script_message_handler("toolbelt")
+        ucm.connect("script-message-received::toolbelt", self.on_toolbelt_message)
         ucm.register_script_message_handler("fan")
         ucm.connect("script-message-received::fan", self.on_fan_message)
         ucm.register_script_message_handler("meds")
@@ -294,6 +297,7 @@ class Dashboard:
     def on_load_changed(self, view, event):
         if event == WebKit2.LoadEvent.FINISHED:
             self.loaded = True
+            self.pair_tasks()
             self._js("setLock(%s)" % json.dumps(self.place["locked"]))
             self.refresh()
             self.push_sync()
@@ -313,6 +317,15 @@ class Dashboard:
         value = js_result.get_js_value() if hasattr(js_result, "get_js_value") else js_result
         return value.to_string()
 
+    def on_toolbelt_message(self, ucm, js_result):
+        if self._msg_text(js_result) != "deskflow":
+            return
+        script = os.path.join(config.TOOLBELT_DIR, "deskflow")
+        if os.access(script, os.X_OK) and os.path.isfile(script):
+            subprocess.Popen(["xfce4-terminal", "--hold", "--title=Deskflow", "-x", script])
+        else:
+            subprocess.Popen(["notify-send", "Deskflow", "Reconnect script is missing or not executable."])
+
     def on_open_message(self, ucm, js_result):
         try:
             path = self._msg_text(js_result)
@@ -324,18 +337,56 @@ class Dashboard:
         subprocess.Popen(["xdg-open", os.path.realpath(path)],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    def edit_item(self, msg):
+        dialog = Gtk.Dialog(title="Edit task", transient_for=self.win, modal=True)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Save", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        area = dialog.get_content_area()
+        area.set_border_width(14)
+        area.set_spacing(8)
+        entries = []
+        for label, key in (("Task", "text"), ("Note", "note")):
+            area.add(Gtk.Label(label=label, xalign=0))
+            entry = Gtk.Entry()
+            entry.set_width_chars(55)
+            entry.set_text(msg.get(key, ""))
+            entry.set_activates_default(True)
+            area.add(entry)
+            entries.append(entry)
+        flag = Gtk.CheckButton(label="High priority")
+        flag.set_active(bool(msg.get("flag")))
+        area.add(flag)
+        error = Gtk.Label(xalign=0)
+        area.add(error)
+        dialog.show_all()
+        try:
+            while dialog.run() == Gtk.ResponseType.OK:
+                try:
+                    taskedit.edit(int(msg["line"]), msg["text"], msg.get("note", ""),
+                                  bool(msg.get("flag")), entries[0].get_text(),
+                                  entries[1].get_text(), flag.get_active())
+                    break
+                except ValueError as exc:
+                    error.set_text(str(exc))
+        finally:
+            dialog.destroy()
+
     def on_task_message(self, ucm, js_result):
         """{"action": "toggle"|"delete", "line": n, "text": "..."} from a click."""
         try:
             msg = json.loads(self._msg_text(js_result))
             line, text = int(msg["line"]), str(msg["text"])
-            if msg.get("action") == "toggle":
+            if msg.get("action") == "edit":
+                self.edit_item(msg)
+            elif msg.get("action") == "toggle":
                 taskedit.toggle(line, text)
             elif msg.get("action") == "delete":
                 taskedit.delete(line, text)
         except Exception as e:  # stale line, missing file, bad message
             self._js("toast(%s)" % json.dumps("not saved: " + str(e)[:80]))
         self.refresh()
+        self.pair_tasks()
 
     # -- hardware tab: a fast refresh that only runs while the tab is showing
     def on_view_message(self, ucm, js_result):
@@ -461,6 +512,10 @@ class Dashboard:
         return True
 
     def start_sync(self, manual):
+        if config.get("DASH_PAIR"):
+            self.pair_tasks()
+            self.refresh()
+            return
         if self.syncing:
             return
         self.syncing = True
@@ -489,6 +544,8 @@ class Dashboard:
         return False
 
     def push_sync(self):
+        if config.get("DASH_PAIR"):
+            return
         info = dict(self.sync_info, last=int(self.last_sync()))
         self._js("syncState(%s)" % json.dumps(info))
 
@@ -517,7 +574,29 @@ class Dashboard:
         return False
 
     # -- refresh
+    def pair_tasks(self):
+        if config.get("DASH_PAIR") != "host" or getattr(self, "pair_busy", False):
+            return
+        self.pair_busy = True
+        self.before_pair = (taskpair.version(), taskpair.status())
+        def worker():
+            try:
+                import subprocess
+                subprocess.run([os.path.join(HERE, "taskpair.py")], timeout=35, check=True)
+            except Exception as exc:
+                print("Pair:", exc, flush=True)
+            finally:
+                GLib.idle_add(self.pair_finished)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def pair_finished(self):
+        self.pair_busy = False
+        if self.before_pair != (taskpair.version(), taskpair.status()):
+            self.refresh()
+        return False
+
     def on_timer(self):
+        self.pair_tasks()
         self.refresh()
         return True  # keep the timer
 
@@ -530,6 +609,8 @@ class Dashboard:
     def _collect_worker(self):
         try:
             data = collect.collect()
+            if config.get("DASH_PAIR"):
+                data["pair"] = taskpair.status()
             payload = json.dumps(data)
             try:
                 billmemory.update(data.get("bills", []))  # no-op unless DASH_BILL_MEMORY=1

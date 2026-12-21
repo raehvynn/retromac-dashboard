@@ -11,3 +11,5 @@ sync-log.md
 
 # personal VS Code workspace files (they may point at private folders)
 *.code-workspace
+
+tasks.md.lock

@@ -1,10 +1,16 @@
-# RetroMac Dashboard — Mark I.5
+# RetroMac Dashboard — Mark I.6
 
 An always-on, terminal-style window for the corner of your Linux desktop. It
 starts at login and shows everything you have going on in one place: your task
 list, git repos, bills, account balances, a calendar, a live view of the machine's temperatures
 and fans, and how much of your Claude and Codex plans is left. Drag it where you
 want it and lock it in place.
+
+Click a task title to edit its text, note or priority. Use **Finish** to find
+projects with one or two actionable tasks left. **Recent** uses dates in notes.
+Completed tasks in a Milestones project stay visible with a star.
+
+[Pair two task lists or configure the .toolbelt tab](HOW-TO-USE.md#optional-tools).
 
 <table>
 <tr>
@@ -111,7 +117,7 @@ Panes with no data just stay empty. Restart the dashboard after changing a path.
 
 ## Privacy
 
-The dashboard reads local files and makes no network connections. Its page runs
+By default the dashboard reads local files. Optional pairing exchanges the full task list over SSH. Its page runs
 under a strict Content Security Policy, and clicking a row only opens folders and
 documents, never programs or `.desktop` launchers.
 
@@ -123,7 +129,10 @@ clamped number, and `./install-fan-helper.sh --remove` undoes it.
 The AI tab only reads local files: the plan-limit numbers Claude Code hands its status line, and the token
 counts in its session logs. It never reads or keeps message text and uses no credentials.
 
-The one thing that sends data anywhere is the optional Claude features
+The .toolbelt button runs a separately installed Deskflow script with your user permissions.
+Only install a script you trust. It may connect to another computer.
+
+You can also opt into Claude features
 (`DASH_CLAUDE=1`). Sync and weekly reviews send your task list, git commit
 subjects, changed Claude memory notes and the prompts you typed into Claude Code
 to Claude through the `claude` command, using your own Claude plan.

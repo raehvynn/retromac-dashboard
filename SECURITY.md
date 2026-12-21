@@ -8,12 +8,14 @@ for anything that could put users' files or data at risk.
 
 ## What the dashboard does with your data
 
-- It only reads local files (your task list, git repos, the money CSVs, the Orage
+- By default it reads local files (your task list, git repos, the money CSVs, the Orage
   calendar, Claude Code's memory folder) and writes your task list, its side files
   and the weekly reviews.
-- It makes no network connections itself. The page has a strict Content Security
+- Optional pairing sends the full task list to a trusted SSH peer and stores local backups.
+  The .toolbelt action runs a user-installed deskflow script with user permissions. Protect that folder from other writers.
+  The page has a strict Content Security
   Policy and can't load anything from the internet.
-- The only thing that leaves your machine is the optional Claude Code features
+- Claude Code features are optional
   (`DASH_CLAUDE=1`, off by default). Sync and weekly reviews send your task list,
   git commit subjects, changed Claude memory notes and prompts you typed into
   Claude Code to Claude through the `claude` command.

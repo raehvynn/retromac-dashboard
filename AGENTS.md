@@ -20,6 +20,9 @@ in `~/documents/weekly-reviews` (weekly.py).
 
 ## Files
 
+Pairing is optional. taskpair.py uses SSH and taskedit.py for guarded writes. Keep peer settings and backup lists outside Git. The .toolbelt handler accepts only the fixed Deskflow action. Never pass page-provided commands to the shell.
+
+
 | File                    | Job |
 |-------------------------|-----|
 | `tasks.md`              | The one hand-edited file. `## Project` / `### Now\|Next\|Waiting` / `- [ ]` items. Format is in its header comment. |

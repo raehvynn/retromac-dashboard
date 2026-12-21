@@ -17,6 +17,9 @@ import os
 import re
 import sys
 import tempfile
+import fcntl
+import functools
+import inspect
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -90,6 +93,47 @@ def _read(path):
         return f.readlines()
 
 
+def locked(fn):
+    """Serialize short edits and peer installs, never network calls."""
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        bound = inspect.signature(fn).bind(*args, **kwargs)
+        bound.apply_defaults()
+        path = bound.arguments["path"]
+        with open(str(path) + ".lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return fn(*args, **kwargs)
+    return run
+
+
+@locked
+def install(expected, replacement, path=TASKS_FILE):
+    lines = _read(path)
+    if "".join(lines) != expected:
+        raise ValueError("tasks changed, retry")
+    if not replacement.startswith("# Tasks") or "## " not in replacement:
+        raise ValueError("invalid task list")
+    _write(path, replacement.splitlines(True))
+
+
+@locked
+def edit(line_no, text, old_note, old_flag, new_text, note, flag, path=TASKS_FILE):
+    lines = _read(path)
+    i = _find(lines, line_no, text)
+    m = ITEM_RE.match(lines[i].rstrip("\n"))
+    body = m.group(4).strip()
+    if body.partition("|")[2].strip() != old_note or body.startswith("!") != old_flag or "<!--" in body:
+        raise ValueError("task changed or contains a comment, check tasks.md")
+    new_text, note = new_text.strip(), note.strip()
+    if (not new_text or new_text.startswith("!") or "|" in new_text
+            or any(c in new_text + note for c in ("\r", "\n", "<!--", "\x00"))):
+        raise ValueError("use a single title without a leading ! or |")
+    lines[i] = (m.group(1) + m.group(2) + m.group(3) + ("! " if flag else "")
+                + new_text + (" | " + note if note else "") + "\n")
+    _write(path, lines)
+
+
+@locked
 def toggle(line_no, text, path=TASKS_FILE):
     lines = _read(path)
     i = _find(lines, line_no, text)
@@ -100,6 +144,7 @@ def toggle(line_no, text, path=TASKS_FILE):
     return mark == "x"
 
 
+@locked
 def delete(line_no, text, path=TASKS_FILE):
     lines = _read(path)
     i = _find(lines, line_no, text)
@@ -115,6 +160,7 @@ def delete(line_no, text, path=TASKS_FILE):
     _write(path, lines)
 
 
+@locked
 def add(project, section, text, note="", path=TASKS_FILE):
     """Append one open item under `## project` / `### section` (both created if missing;
     a new project goes above `## Back Burner`). Refuses an item whose text already exists."""

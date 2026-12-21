@@ -2,6 +2,10 @@
 
 Newest first. Release notes with the details live on the GitHub releases page and in `CHANGELOG.md`.
 
+## 2026-12-21 — Task editing and Toolbelt
+
+Added task editing, sorting, visible milestones, optional two-way task pairing and a fixed local Deskflow launcher. Updated privacy guidance and demo screenshots.
+
 ## 2026-12-17: Mark I.5 (v1.5.0), desktop hardware
 The dashboard moved onto a desktop PC (Ryzen, Radeon RX 5700, ASUS X570, NZXT case fans). The hardware tab
 now reads its chips and controls them through a second root helper, `retromac-hw`, plus a small fan service.

@@ -76,6 +76,8 @@
   .item.done { color: var(--faint); }
   .item.done .txt { text-decoration: line-through; }
   .item.done .box { color: var(--faint); }
+  .item.milestone, .item.milestone .box { color: var(--accent); }
+  .item.milestone .txt { text-decoration: none; }
   .item.next, .item.parked { color: var(--dim); }
   .item .note { color: var(--dim); }
   .item .note::before { content: " · "; }
@@ -141,7 +143,7 @@
   .total .rname { color: var(--dim); }
 
   /* tabs */
-  .tabs { flex: none; display: flex; gap: 2ch; padding: 5px 14px 4px; border-bottom: 1px solid var(--line); color: var(--dim); }
+  .tabs { flex: none; display: flex; flex-wrap: wrap; gap: 0 1.4ch; padding: 5px 14px 4px; border-bottom: 1px solid var(--line); color: var(--dim); }
   .tab { cursor: pointer; }
   .tab:hover { color: var(--fg); }
   .tab.on { color: var(--accent); }
@@ -198,20 +200,36 @@
   .hp a:hover { text-shadow: 0 0 6px rgba(94, 242, 160, 0.4); }
   .hp .dot { margin: 0 4px 0 0; }
   .hc { margin: 2px 0 6px; color: #98a8a0; font: inherit; font-size: 11.5px; white-space: pre-wrap; }
+  .taskbar { display:flex; gap:6px; margin:6px 0 10px; }
+  .taskbar button,.taskproj button { font:inherit; background:none; color:var(--dim); cursor:pointer; border:0; padding:2px 0; }
+  .taskbar button { padding:3px 8px; border:1px solid #35473f; border-radius:4px; }
+  .taskbar .chosen,.taskbar button:hover,.taskproj button:hover { color:var(--accent); border-color:var(--accent); }
+  .taskproj .name { display:flex; justify-content:space-between; gap:6px; }
+  .taskproj .name .meta { white-space:nowrap; }
+  .taskproj .meter { background:#25342e; height:2px; margin:4px 0 5px; }
+  .meter div { height:100%; background:#588672; }
+  .near .meter div { background:var(--accent); }
+  .near .meta,.finish { color:var(--accent) !important; }
+  .item .txt { cursor:text; }
+  .item .txt:hover { text-decoration:underline; }
+  .taskproj .item .note { display:none; }
+
+  .taskproj .item.flag { color:var(--amber); }
 </style>
 </head>
 <body>
 <div class="panel">
   <div class="bar" id="bar"><span id="title">retromac://dashboard</span><span class="sync" id="sync" title="sync tasks with recent work">⟳ sync</span><span class="lock" id="lock">lock</span><span class="clock" id="clock"></span></div>
-  <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="hw">hardware</span><span class="tab" data-view="ai">ai</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
+  <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="hw">hardware</span><span class="tab" data-view="ai">ai</span><span class="tab" data-view="tools">.toolbelt</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
   <div class="scroll" id="root"><div class="empty">loading…</div></div>
   <!-- help tab: static text, cloned into the page. data-open="key" makes a name
        clickable (key from data.paths, or "here/<file>" for a file in this folder). -->
   <template id="help">
     <h2><span>how it works</span></h2>
-    <div class="hp">Your list is <a data-open="tasks">tasks.md</a>. Edit it in any editor; this window re-reads it every minute.</div>
+    <div class="hp">Your list is <a data-open="tasks">tasks.md</a>. Click task text to edit the title, note and priority. Recent uses dated notes. The number beside Finish counts started projects with one or two tasks left and none waiting.</div>
     <div class="hp"><b>[ ]</b> tick or untick · <b>×</b> twice to delete (kept in tasks-trash.md) · click a row to open its file, folder or repo.</div>
-    <div class="hp"><b>⟳ sync</b> asks Claude to tick finished work and add new items from your commits, notes and prompts. Runs every 4 h on its own. Off until you turn it on (<b>--claude on</b>).</div>
+    <div class="hp"><b>.toolbelt</b> · Reconnect Deskflow runs your separately installed local script in an XFCE terminal.</div>
+    <div class="hp"><b>⟳ sync</b> in paired mode refreshes the local view. The host checks its peer every minute. Outside paired mode, optional Claude sync can tick finished work and add new items from your commits, notes and prompts. Runs every 4 h on its own. Off until you turn it on (<b>--claude on</b>).</div>
     <div class="hp"><b>move it</b>: drag the top bar. <b>lock</b> holds it in place, double-click the bar to put it back in the corner.</div>
     <div class="hp"><b>bills</b> come from <a data-open="money">subscriptions.csv</a> and the Orage calendar (category <b>bills</b>). Click one to open its statement.</div>
     <div class="hp"><b>reviews</b>: every Monday, last week gets written up in <a data-open="reviews">weekly-reviews</a> (needs <b>--claude on</b>).</div>
@@ -297,19 +315,20 @@ python3 collect.py --once           raw data</pre>
   }
 
   function taskMsg(action, it) {
-    return post("task", JSON.stringify({ action: action, line: it.line, text: it.text }));
+    return post("task", JSON.stringify({ action: action, line: it.line, text: it.text, note: it.note || "", flag: !!it.flag }));
   }
 
   // [ ] / [!] / [x] box ticks or unticks; the x on the right deletes (click twice, 3 s window).
   function addItem(parent, it, extra) {
     var d = el("div", "item" + (it.done ? " done" : "") + (it.flag && !it.done ? " flag" : "") + (extra ? " " + extra : ""));
-    var box = el("span", "box", it.done ? "[x] " : (it.flag ? "[!] " : "[ ] "));
+    var doneMark = extra === "milestone" ? "[★] " : "[x] ";
+    var box = el("span", "box", it.done ? doneMark : (it.flag ? "[!] " : "[ ] "));
     box.title = it.done ? "untick" : "tick off";
     box.addEventListener("click", function () {
       if (!taskMsg("toggle", it)) return;
       it.done = !it.done;                 // show it right away; the refresh confirms
       d.classList.toggle("done", it.done);
-      box.textContent = it.done ? "[x] " : (it.flag ? "[!] " : "[ ] ");
+      box.textContent = it.done ? doneMark : (it.flag ? "[!] " : "[ ] ");
     });
     d.appendChild(box);
     // "@12-16" in the text is shown as a coloured due chip instead
@@ -320,6 +339,9 @@ python3 collect.py --once           raw data</pre>
         " @" + it.due.slice(5) + (days < 0 ? " late" : days === 0 ? " today" : " " + days + "d")));
     }
     if (it.note) d.appendChild(el("span", "note", it.note));
+    var title = d.querySelector(".txt");
+    title.title = (it.note ? it.note + "\n" : "") + "Click to edit task, note or priority";
+    title.onclick = function(){ taskMsg("edit", it); };
     var del = el("span", "del", "×");
     del.title = "delete (click twice)";
     var timer = null;
@@ -338,51 +360,84 @@ python3 collect.py --once           raw data</pre>
 
   var expanded = {};   // project name -> true when "+N more" / Back Burner is opened
 
-  function renderTasks(root, projects) {
-    var open = 0;
-    projects.forEach(function (p) {
-      if (p.parked) return;
-      Object.keys(p.sections).forEach(function (k) {
-        p.sections[k].forEach(function (i) { if (!i.done && k !== "Waiting") open++; });
+  var taskSort = "Priority";
+  function taskStats(p) {
+    var s = p.sections, active = [], waiting = [], done = [], recent = 0;
+    ["Now","Next","Waiting"].forEach(function(k) {
+      (s[k] || []).forEach(function(i) {
+        if (/^nothing waiting/i.test(i.text)) return;
+        var m = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})\b/.exec(i.note || "");
+        if (m) {
+          var now = new Date(), y = Number(m[1]) || now.getFullYear();
+          var stamp = new Date(y, m[2]-1, +m[3]);
+          if (!m[1] && stamp > now) stamp.setFullYear(y-1);
+          recent = Math.max(recent, +stamp);
+        }
+        if (i.done) done.push(i);
+        else if (k === "Waiting") waiting.push(i);
+        else active.push({item:i, next:k==="Next", urgent:!!i.flag || !!(i.due && daysUntil(i.due)<=1)});
       });
     });
-    root.appendChild(section("tasks", open + " open"));
-
-    // Back Burner last, folded
-    projects.filter(function (p) { return !p.parked; }).concat(projects.filter(function (p) { return p.parked; })).forEach(function (p) {
-      if (p.parked) { renderParked(root, p); return; }
-      var now = (p.sections.Now || []), next = (p.sections.Next || []), wait = (p.sections.Waiting || []);
-      var nowOpen = now.filter(function (i) { return !i.done; });
-      var nextOpen = next.filter(function (i) { return !i.done; });
-      var waitOpen = wait.filter(function (i) { return !i.done && !/^nothing waiting/i.test(i.text); });
-      var done = now.concat(next, wait).filter(function (i) { return i.done; });
-
-      var box = el("div", "proj");
-      var name = el("div", "name", p.name);
-      var bits = [];
-      if (nowOpen.length) bits.push(nowOpen.length + " now");
-      if (nextOpen.length) bits.push(nextOpen.length + " next");
-      if (waitOpen.length) bits.push(waitOpen.length + " wait");
-      name.appendChild(el("span", "meta", bits.join(" · ") || "clear"));
-      box.appendChild(name);
-
-      nowOpen.forEach(function (i) { addItem(box, i); });
-      var showAll = !!expanded[p.name];
-      nextOpen.slice(0, showAll ? nextOpen.length : MAX_NEXT).forEach(function (i) { addItem(box, i, "next"); });
-      if (nextOpen.length > MAX_NEXT) {
-        var more = el("div", "more", showAll ? "show less" : "+" + (nextOpen.length - MAX_NEXT) + " more next");
-        more.addEventListener("click", function () { expanded[p.name] = !showAll; if (lastData) render(lastData); });
-        box.appendChild(more);
-      }
-      if (waitOpen.length) {
-        var w = waitOpen.map(function (i) { return i.text; }).join(" · ");
-        box.appendChild(el("div", "sub wrap", "waiting: " + w));
-      }
-      if (done.length && done.length <= MAX_DONE) done.forEach(function (i) { addItem(box, i); });
-      root.appendChild(box);
-    });
+    active.sort(function(a,b) { return b.urgent-a.urgent || a.next-b.next; });
+    var left = active.length + waiting.length, total = left + done.length;
+    return {p:p,active:active,waiting:waiting,done:done,recent:recent,left:left,
+      pct:total ? Math.floor(100*done.length/total) : 0,
+      close:!!done.length && active.length>0 && left<=2 && !waiting.length,
+      urgent:!!(active[0] && active[0].urgent)};
   }
 
+  function renderTasks(root, projects) {
+    var list = projects.filter(function(p){return !p.parked;}).map(taskStats);
+    var open=0, close=0, blocked=0;
+    list.forEach(function(r){open+=r.active.length; close+=Number(r.close); blocked+=r.waiting.length;});
+    root.appendChild(section("tasks",open+" open · "+blocked+" waiting"));
+    var bar=el("div","taskbar");
+    ["Priority","Finish","Recent"].forEach(function(mode){
+      var b=el("button",mode===taskSort?"chosen":"",mode+(mode==="Finish"?" ("+close+")":""));
+      b.title=mode==="Recent"?"Latest dated task note":mode==="Finish"?close+" projects with 1–2 tasks left and no blockers":"Flagged or due by tomorrow first";
+      b.onclick=function(){ taskSort=mode; render(lastData); };
+      bar.appendChild(b);
+    });
+    root.appendChild(bar);
+    function rank(r){return r.active.length?0:r.waiting.length?1:2;}
+    list.sort(function(a,b){
+      return rank(a)-rank(b) ||
+        (taskSort==="Recent"?b.recent-a.recent:taskSort==="Finish"?b.close-a.close:b.urgent-a.urgent) ||
+        b.close-a.close || b.urgent-a.urgent || b.pct-a.pct || b.recent-a.recent;
+    });
+    list.forEach(function(r){
+      var p=r.p, all=!!expanded[p.name], stars=/^milestones$/i.test(p.name);
+      var box=el("div","proj taskproj"+(r.close?" near":""));
+      var name=el("div","name",p.name);
+      var label=stars?r.done.length+" reached":r.pct+"% · "+(r.left?r.left+" left":"done");
+      name.appendChild(el("span","meta",label));
+      name.title=r.done.length+" completed · "+r.active.length+" actionable · "+r.waiting.length+" waiting";
+      box.appendChild(name);
+      if (!stars) {
+        var meter=el("div","meter"), fill=el("div");
+        fill.style.width=r.pct+"%"; meter.appendChild(fill); box.appendChild(meter);
+      }
+      if(r.close) box.appendChild(el("div","finish","Almost done · "+r.left+" left"));
+      var shown=all?r.active:r.active.slice(0,Math.max(2,r.active.filter(function(a){return a.urgent;}).length));
+      shown.forEach(function(a){addItem(box,a.item,a.next?"next":"");});
+      if(all && r.waiting.length){
+        box.appendChild(el("div","sub","Waiting"));
+        r.waiting.forEach(function(i){addItem(box,i);});
+      }
+      if(stars || all) r.done.forEach(function(i){addItem(box,i,stars?"milestone":"");});
+      var bits=[];
+      if(r.active.length>shown.length) bits.push("+"+(r.active.length-shown.length)+" more");
+      if(r.waiting.length) bits.push(r.waiting.length+" waiting");
+      if(!stars && r.done.length) bits.push(r.done.length+" done");
+      if(bits.length || all){
+        var more=el("button","more",all?"Show less":bits.join(" · "));
+        more.onclick=function(){expanded[p.name]=!all;render(lastData);};
+        box.appendChild(more);
+      }
+      root.appendChild(box);
+    });
+    projects.filter(function(p){return p.parked;}).forEach(function(p){renderParked(root,p);});
+  }
   function renderParked(root, p) {
     var items = [];
     Object.keys(p.sections).forEach(function (k) { items = items.concat(p.sections[k]); });
@@ -1143,6 +1198,12 @@ python3 collect.py --once           raw data</pre>
 
   function render(data) {
     lastData = data;
+    if(data.pair){
+      var peer=document.getElementById("sync");
+      peer.textContent="↻ "+data.pair;
+      peer.className="sync"+(data.pair==="conflict"?" error":"");
+      peer.title="Private LAN tasks · refresh · click task text to edit";
+    }
     if (data.title) document.getElementById("title").textContent = data.title;
     var root = document.getElementById("root");
     var keep = root.scrollTop;
@@ -1154,14 +1215,22 @@ python3 collect.py --once           raw data</pre>
       renderHardware(holder, data.hw || {});
     } else if (view === "ai") {
       renderAi(holder, data.ai || {});
+    } else if (view === "tools") {
+      var bar = el("div", "taskbar");
+      var reconnect = el("button", "", "Reconnect Deskflow");
+      reconnect.onclick = function () { post("toolbelt", "deskflow"); };
+      bar.appendChild(reconnect);
+      holder.appendChild(bar);
+      holder.appendChild(el("div", "hp", "Keyboard and mouse sharing · ~/.toolbelt/deskflow"));
     } else if (view === "help") {
       renderHelp(holder, data.paths || {});
     } else {
+      renderTasks(holder, data.tasks || []);
       renderAccounts(holder, data.money || {});
       renderMeds(holder, data.meds || {});
       renderBills(holder, data.bills || []);
       renderPanes(holder, data.panes || []);
-      renderTasks(holder, data.tasks || []);
+
       renderRepos(holder, data.repos || []);
       renderStatus(holder, data.status_files || []);
       renderMemory(holder, data.memory || []);

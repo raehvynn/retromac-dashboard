@@ -4,6 +4,10 @@ Read this first when you (or a coding agent) pick the project up. `AGENTS.md` sa
 what the rules are; this file says **what state it is in and what to do next**. Update it at the end of
 every working session. The history of how it got here is in `docs/DEVLOG.md`.
 
+## v1.6.0 release candidate
+
+Task editing, milestones, optional SSH pairing and the .toolbelt action build on the desktop hardware release. See HOW-TO-USE.md for setup.
+
 ## State (v1.5.0, "Mark I.5: Desktop Hardware")
 
 **v1.5.0** adds the desktop PC hardware tab: sensors for Ryzen/Radeon/X570/NZXT, the `retromac-hw` helper and fan

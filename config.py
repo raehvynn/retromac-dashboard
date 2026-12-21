@@ -53,3 +53,5 @@ ORAGE_FILE = path("DASH_ORAGE", "~/.local/share/orage/orage.ics")
 REVIEWS_DIR = path("DASH_REVIEWS", "~/documents/weekly-reviews")
 # Optional extra panes: a folder of *.pane.json files written by your own scripts. Empty = off.
 PANES_DIR = path("DASH_PANES", "")
+
+TOOLBELT_DIR = path("DASH_TOOLBELT", "~/.toolbelt")

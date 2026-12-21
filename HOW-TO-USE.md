@@ -127,6 +127,30 @@ Checking,personal,bank,2314.55,2026-11-29,
 - **"+N more next":** click it to show the whole Next list (click "show less" to fold).
 - **Back Burner:** parked stuff lives in a `## Back Burner` project at the bottom
   of `tasks.md`. It's folded on the dashboard; click its name to open it.
+- **Milestones:** ticked items in a `## Milestones` project always stay visible,
+  starred instead of crossed out.
+
+## Optional tools
+
+**Deskflow.** Install your own trusted executable named `deskflow` in
+`~/.toolbelt` or the directory set by `DASH_TOOLBELT`. Keep that directory
+writable only by you. Click **.toolbelt → Reconnect Deskflow** to run it
+in xfce4-terminal. [See the tab](docs/screenshot-toolbelt.png). The release
+contains no connection script, addresses or keys.
+
+**Pairing.** Back up and reconcile both task lists first. The host and peer
+need Git and matching copies of the dashboard. The SSH receiver expects the
+peer checkout at `~/dev/projects/retromac-apps/todolist-dashboard`.
+Verify the SSH host key and noninteractive login before enabling pairing.
+In each private config.env set `DASH_CLAUDE=0`. Set `DASH_PAIR=peer` on the
+receiver. On the host, put an exact copy of the agreed tasks.md at
+`~/.config/retromac-dashboard/pair/base` in a private directory. Set
+`DASH_PAIR=host` and `DASH_PAIR_HOST` to the trusted SSH alias. Restart both.
+
+The host checks at refresh and after edits. Both machines retain up to 30
+replaced lists. On conflict, compare local-conflict and peer-conflict with
+base in the host pair directory. Reconcile the files manually. Remove
+DASH_PAIR and restart to disable pairing.
 
 ## Sync (⟳ in the top bar)
 

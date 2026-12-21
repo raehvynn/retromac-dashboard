@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.6.0 — Mark I.6: Task editing and Toolbelt (2026-12)
+
+- Edit task titles, notes and priority in the dashboard. Sort by Priority, Finish or Recent.
+- Keep completed milestones visible with a star.
+- Optionally pair two task lists over SSH with backups and conflict detection.
+- Launch a locally installed Deskflow reconnect script from the .toolbelt tab. No machine settings or scripts are bundled.
+
 ## v1.5.0 — Mark I.5: Desktop Hardware (2026-12)
 
 - **Desktop PC hardware tab:** reads k10temp, amdgpu, jc42 (memory sticks), nct6775 (motherboard) and the
