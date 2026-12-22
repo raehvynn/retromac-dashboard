@@ -1,5 +1,9 @@
 # Handoff: where the project stands
 
+## Project roadmap · 2026-12-21
+
+Roadmap selects a private local project. AI displays its family tree. See HOW-TO-USE.md. Verify selection and tab wrapping on the desktop after restart.
+
 Read this first when you (or a coding agent) pick the project up. `AGENTS.md` says how the code works and
 what the rules are; this file says **what state it is in and what to do next**. Update it at the end of
 every working session. The history of how it got here is in `docs/DEVLOG.md`.

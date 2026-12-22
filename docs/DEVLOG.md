@@ -1,5 +1,9 @@
 # Dev log
 
+## Project roadmap · 2026-12-21
+
+Roadmap selects a private local project. AI displays its family tree. See HOW-TO-USE.md. Verify selection and tab wrapping on the desktop after restart.
+
 Newest first. Release notes with the details live on the GitHub releases page and in `CHANGELOG.md`.
 
 ## 2026-12-21 — Task editing and Toolbelt

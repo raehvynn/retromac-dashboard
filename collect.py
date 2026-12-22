@@ -578,10 +578,10 @@ def _cut(v, n):
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
-def _read_pane(path):
+def _read_pane(path, roadmap=False):
     """One pane file, or None. Must be ours, not group/world-writable, small, schema 1."""
     try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
     except OSError:
         return None
     try:
@@ -605,6 +605,13 @@ def _read_pane(path):
         return None
     if not isinstance(d, dict) or d.get("schema") != 1:
         return None
+    if roadmap:
+        project = {"id": os.path.basename(path), "title": _cut(d.get("title"), 48)}
+        for key in ("now", "next", "later", "done", "family"):
+            items = d.get(key)
+            project[key] = [_cut(item, 180) for item in items[:20]
+                            if isinstance(item, str) and item.strip()] if isinstance(items, list) else []
+        return project if project["title"] else None
     rows = []
     for r in (d.get("rows") if isinstance(d.get("rows"), list) else [])[:PANE_MAX_ROWS]:
         if not isinstance(r, dict):
@@ -634,6 +641,14 @@ def extra_panes(folder=None):
 
 
 # -------------------------------------------------------------------- main
+def roadmaps(folder=None):
+    folder = config.ROADMAPS_DIR if folder is None else folder
+    if not folder:
+        return []
+    paths = sorted(glob.glob(os.path.join(folder, "*.roadmap.json")))[:32]
+    return [project for path in paths if (project := _read_pane(path, roadmap=True))]
+
+
 def collect():
     tasks = parse_tasks()
     cal = calendar_items(tasks)
@@ -652,6 +667,7 @@ def collect():
         "hw": hardware.snapshot(),
         "ai": aiusage.block(),
         "panes": extra_panes(),
+        "roadmaps": roadmaps(),
         # for the help tab's clickable file names
         "paths": {"here": HERE, "tasks": TASKS_FILE, "money": MONEY_DIR, "orage": ORAGE_FILE,
                   "reviews": REVIEWS_DIR,

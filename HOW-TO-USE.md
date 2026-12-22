@@ -409,3 +409,11 @@ to unlock). Double-click the bar to put it back in its corner.
   taskedit.py / sync.py / weekly.py
                       <- the program itself (no need to touch)
 ```
+
+## Roadmap
+
+Put one file per project in ~/.config/retromac-dashboard/roadmaps (override with DASH_ROADMAPS). Use a filename like demo.roadmap.json and chmod 600. The collector reads up to 32 owner-controlled files of 32 KiB each. Keep milestones current manually. Select a project in Roadmap to change its reference card under AI as well.
+
+```json
+{"schema":1,"title":"Example","now":["Test the reader"],"next":["Check recovery"],"later":["Add audio"],"done":["Build the prototype"],"family":["Reviewer · check proposed edits"]}
+```

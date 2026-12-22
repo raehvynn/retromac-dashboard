@@ -142,6 +142,7 @@
   .pval.bad { color: var(--red); }
   .total .rname { color: var(--dim); }
 
+  .projectpick { width: 100%; font: inherit; padding: 5px; color: inherit; background: #151d24; border: 1px solid var(--line); }
   /* tabs */
   .tabs { flex: none; display: flex; flex-wrap: wrap; gap: 0 1.4ch; padding: 5px 14px 4px; border-bottom: 1px solid var(--line); color: var(--dim); }
   .tab { cursor: pointer; }
@@ -220,7 +221,7 @@
 <body>
 <div class="panel">
   <div class="bar" id="bar"><span id="title">retromac://dashboard</span><span class="sync" id="sync" title="sync tasks with recent work">⟳ sync</span><span class="lock" id="lock">lock</span><span class="clock" id="clock"></span></div>
-  <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="hw">hardware</span><span class="tab" data-view="ai">ai</span><span class="tab" data-view="tools">.toolbelt</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
+  <div class="tabs"><span class="tab" data-view="list">list</span><span class="tab" data-view="cal">calendar</span><span class="tab" data-view="hw">hardware</span><span class="tab" data-view="roadmap">roadmap</span><span class="tab" data-view="ai">ai</span><span class="tab" data-view="tools">.toolbelt</span><span class="tab" data-view="help">help</span><span class="tab link" id="revtab" title="open the weekly reviews folder">reviews</span></div>
   <div class="scroll" id="root"><div class="empty">loading…</div></div>
   <!-- help tab: static text, cloned into the page. data-open="key" makes a name
        clickable (key from data.paths, or "here/<file>" for a file in this folder). -->
@@ -1125,6 +1126,41 @@ python3 collect.py --once           raw data</pre>
       }
     });
   }
+  var projectId = "";
+  try { projectId = localStorage.getItem("roadmap") || ""; } catch (e) {}
+  function renderRoadmap(root, projects, family) {
+    if (!projects.length) {
+      if (!family) root.appendChild(el("div", "hp", "Add a *.roadmap.json file to ~/.config/retromac-dashboard/roadmaps or DASH_ROADMAPS."));
+      return;
+    }
+    var project = projects.find(function (p) { return p.id === projectId; }) || projects[0];
+    if (family && !project.family.length) return;
+    root.appendChild(section(family ? "family tree" : "project roadmap", family ? project.title : projects.length));
+    if (!family) {
+      var pick = el("select", "projectpick");
+      pick.setAttribute("aria-label", "Project");
+      projects.forEach(function (p) {
+        var option = el("option", "", p.title);
+        option.value = p.id;
+        pick.appendChild(option);
+      });
+      pick.value = project.id;
+      pick.onchange = function () {
+        projectId = pick.value;
+        try { localStorage.setItem("roadmap", projectId); } catch (e) {}
+        redraw();
+      };
+      root.appendChild(pick);
+    }
+    (family ? ["family"] : ["now", "next", "later", "done"]).forEach(function (key) {
+      if (!project[key].length) return;
+      if (!family) root.appendChild(section(key, project[key].length));
+      project[key].forEach(function (item) {
+        root.appendChild(el("div", "hp", (key === "done" ? "✓ " : key === "now" ? "▶ " : "· ") + item));
+      });
+    });
+  }
+
   function renderAi(root, ai) {
     var L = ai.limits || {}, U = ai.usage || {}, C = ai.costs || {};
     var age = L.as_of ? Date.now() / 1000 - L.as_of : 0;
@@ -1213,7 +1249,10 @@ python3 collect.py --once           raw data</pre>
       renderCalendar(holder, data.calendar || {});
     } else if (view === "hw") {
       renderHardware(holder, data.hw || {});
+    } else if (view === "roadmap") {
+      renderRoadmap(holder, data.roadmaps || [], false);
     } else if (view === "ai") {
+      renderRoadmap(holder, data.roadmaps || [], true);
       renderAi(holder, data.ai || {});
     } else if (view === "tools") {
       var bar = el("div", "taskbar");
